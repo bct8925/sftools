@@ -17,7 +17,7 @@ export const NO_SIGN_IN_ROUTE =
     'allow site access when Chrome asks, or choose the Legacy session type.';
 
 /** Thrown by startAuthorization when a DPoP or Bearer session can't reach the token endpoint */
-export class NoSignInRouteError extends Error {
+class NoSignInRouteError extends Error {
     constructor() {
         super(NO_SIGN_IN_ROUTE);
         this.name = 'NoSignInRouteError';

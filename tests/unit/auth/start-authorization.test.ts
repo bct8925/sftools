@@ -23,9 +23,11 @@ vi.mock('../../../src/auth/auth', () => ({
 import {
     startAuthorization,
     startAuthorizationWithLegacyOffer,
+} from '../../../src/auth/start-authorization';
+import {
     NO_SIGN_IN_ROUTE,
     LEGACY_SIGN_IN_OFFER,
-} from '../../../src/auth/start-authorization';
+} from '../../../src/auth/start-authorization.testing';
 import { detectLoginDomain, buildOAuthUrl } from '../../../src/lib/app-utils';
 import { setPendingAuth, generateOAuthState, getOAuthCredentials } from '../../../src/auth/auth';
 import { createCodeChallenge } from '../../../src/auth/pkce.testing';

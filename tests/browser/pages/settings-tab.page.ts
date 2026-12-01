@@ -13,6 +13,7 @@ export class SettingsTabPage extends BasePage {
     readonly addConnectionBtn: Locator;
     readonly addSessionTypeSelect: Locator;
     readonly sessionBadge: Locator;
+    readonly reauthButton: Locator;
 
     // Edit modal elements
     readonly editModal: Locator;
@@ -34,6 +35,7 @@ export class SettingsTabPage extends BasePage {
         this.addConnectionBtn = page.getByRole('button', { name: '+ Add Connection' });
         this.addSessionTypeSelect = page.locator('[data-testid="add-connection-session-type"]');
         this.sessionBadge = page.locator('[data-testid="connection-session-badge"]');
+        this.reauthButton = page.locator('button[title="Re-authorize"]');
 
         // Edit modal
         this.editModal = page.locator('[data-testid="settings-edit-modal"]');

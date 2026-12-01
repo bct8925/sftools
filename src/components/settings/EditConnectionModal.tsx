@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
-import type { SalesforceConnection, TokenType } from '../../types/salesforce';
+import type { SalesforceConnection, SessionType } from '../../types/salesforce';
 import { useConnection } from '../../contexts/ConnectionContext';
-import { startAuthorization } from '../../auth/start-authorization';
-import { getSessionType } from '../../auth/auth';
+import { startAuthorizationWithLegacyOffer } from '../../auth/start-authorization';
+import { getSessionLabel, getSessionType } from '../../auth/auth';
 import { getPlatform } from '../../platform';
 import styles from './EditConnectionModal.module.css';
 
@@ -15,7 +15,7 @@ export function EditConnectionModal({ connectionId, onClose }: EditConnectionMod
     const { connections, updateConnection } = useConnection();
     const [label, setLabel] = useState('');
     const [clientId, setClientId] = useState('');
-    const [sessionType, setSessionType] = useState<TokenType>('DPoP');
+    const [sessionType, setSessionType] = useState<SessionType>('DPoP');
     const [connection, setConnection] = useState<SalesforceConnection | null>(null);
     // Session type only applies to sftools' own OAuth (not sf CLI orgs in VS Code)
     const canChooseSessionType = getPlatform().capabilities.oauth;
@@ -45,14 +45,7 @@ export function EditConnectionModal({ connectionId, onClose }: EditConnectionMod
         const sessionTypeChanged =
             canChooseSessionType && getSessionType(connection) !== sessionType;
 
-        await updateConnection(connectionId, {
-            label: label.trim(),
-            clientId: newClientId,
-            ...(canChooseSessionType && { sessionType }),
-        });
-
-        onClose();
-
+        let reauthorize = false;
         if (clientIdChanged || sessionTypeChanged) {
             const changes: string[] = [];
             if (clientIdChanged) {
@@ -66,16 +59,32 @@ export function EditConnectionModal({ connectionId, onClose }: EditConnectionMod
                     ? 'use the new Connected App'
                     : 'use the default Connected App'
                 : `switch to a ${sessionType} session`;
-
-            if (confirm(`${changes.join(' and ')}. Re-authorize now to ${target}?`)) {
-                await startAuthorization(
-                    connection.instanceUrl,
-                    newClientId,
-                    connectionId,
-                    sessionType
-                );
-            }
+            reauthorize = confirm(`${changes.join(' and ')}. Re-authorize now to ${target}?`);
         }
+
+        // Start sign-in before any other await, so Chrome's site access prompt can still use
+        // the click. A new session type is saved by the callback once sign-in succeeds, so a
+        // failed or abandoned sign-in leaves the connection showing the session it really has.
+        // If the new type can't sign in, the user is offered a Legacy sign-in instead.
+        const authorization = reauthorize
+            ? startAuthorizationWithLegacyOffer(
+                  connection.instanceUrl,
+                  newClientId,
+                  connectionId,
+                  sessionType
+              )
+            : null;
+
+        await updateConnection(connectionId, {
+            label: label.trim(),
+            clientId: newClientId,
+            // Without re-authorizing, keep the choice for the next sign-in
+            ...(canChooseSessionType && !reauthorize && { sessionType }),
+        });
+
+        onClose();
+
+        await authorization;
     };
 
     const handleBackdropClick = (e: React.MouseEvent) => {
@@ -86,7 +95,7 @@ export function EditConnectionModal({ connectionId, onClose }: EditConnectionMod
 
     if (!connectionId) return null;
 
-    const currentSession = connection?.tokenType ?? 'Bearer';
+    const currentSession = connection ? getSessionLabel(connection) : 'Bearer';
 
     return (
         <div className={styles.modalOverlay} onClick={handleBackdropClick}>
@@ -120,21 +129,27 @@ export function EditConnectionModal({ connectionId, onClose }: EditConnectionMod
                         <select
                             className="select"
                             value={sessionType}
-                            onChange={e => setSessionType(e.target.value as TokenType)}
+                            onChange={e => setSessionType(e.target.value as SessionType)}
                             data-testid="edit-connection-session-type"
                         >
                             <option value="DPoP">DPoP (recommended)</option>
                             <option value="Bearer">Bearer (allows streaming)</option>
+                            <option value="Legacy">Legacy (no site access)</option>
                         </select>
                         <span className={styles.fieldHint}>
                             Current session: {currentSession}. DPoP binds the session to this
-                            browser; Bearer is needed for streaming, if the app allows it. Changing
-                            it requires re-authorization.
+                            browser; Bearer is needed for streaming, if the app allows it. Legacy is
+                            Bearer without Salesforce site access (proxy, or no refresh token when
+                            the proxy is off). Changing it requires re-authorization.
                         </span>
                     </div>
                 )}
                 <div className={styles.buttonRow}>
-                    <button className="button-brand" onClick={handleSave}>
+                    <button
+                        className="button-brand"
+                        onClick={handleSave}
+                        data-testid="settings-edit-save-btn"
+                    >
                         Save
                     </button>
                     <button className="button-neutral" onClick={onClose}>

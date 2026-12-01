@@ -1,8 +1,8 @@
 import { useState, useCallback } from 'react';
 import { useConnection } from '../../contexts/ConnectionContext';
-import { startAuthorization } from '../../auth/start-authorization';
+import { startAuthorizationWithLegacyOffer } from '../../auth/start-authorization';
 import { getSessionType } from '../../auth/auth';
-import type { TokenType } from '../../types/salesforce';
+import type { SessionType } from '../../types/salesforce';
 import { ConnectionCard } from './ConnectionCard';
 import styles from './ConnectionList.module.css';
 
@@ -17,7 +17,7 @@ export function ConnectionList({ onEditConnection }: ConnectionListProps) {
     const [loginDomain, setLoginDomain] = useState('auto');
     const [customDomain, setCustomDomain] = useState('');
     const [newClientId, setNewClientId] = useState('');
-    const [newSessionType, setNewSessionType] = useState<TokenType>('DPoP');
+    const [newSessionType, setNewSessionType] = useState<SessionType>('DPoP');
 
     const handleAddConnection = async () => {
         let domain: string | null = loginDomain;
@@ -37,7 +37,9 @@ export function ConnectionList({ onEditConnection }: ConnectionListProps) {
 
         const clientId = newClientId.trim() || null;
 
-        await startAuthorization(domain, clientId, null, newSessionType);
+        if (!(await startAuthorizationWithLegacyOffer(domain, clientId, null, newSessionType))) {
+            return;
+        }
 
         setShowAddForm(false);
         setLoginDomain('auto');
@@ -51,7 +53,7 @@ export function ConnectionList({ onEditConnection }: ConnectionListProps) {
             const connection = connections.find(c => c.id === connectionId);
             if (!connection) return;
 
-            await startAuthorization(
+            await startAuthorizationWithLegacyOffer(
                 connection.instanceUrl,
                 connection.clientId,
                 connectionId,
@@ -147,15 +149,18 @@ export function ConnectionList({ onEditConnection }: ConnectionListProps) {
                         <select
                             className="select"
                             value={newSessionType}
-                            onChange={e => setNewSessionType(e.target.value as TokenType)}
+                            onChange={e => setNewSessionType(e.target.value as SessionType)}
                             data-testid="add-connection-session-type"
                         >
                             <option value="DPoP">DPoP (recommended)</option>
                             <option value="Bearer">Bearer (allows streaming)</option>
+                            <option value="Legacy">Legacy (no site access)</option>
                         </select>
                         <span className={styles.fieldHint}>
                             DPoP binds the session to this browser. Bearer is needed for streaming,
-                            if the app allows it.
+                            if the app allows it. Legacy is a Bearer session that never asks for
+                            Salesforce site access: it signs in through the proxy, or without a
+                            refresh token when the proxy is off.
                         </span>
                     </div>
                     <div className={styles.buttonRow}>
@@ -180,10 +185,20 @@ export function ConnectionList({ onEditConnection }: ConnectionListProps) {
                         OAuth Scopes: <code>api, web, refresh_token</code>
                     </li>
                     <li>
+                        Require <code>PKCE</code> and enable <code>refresh token rotation</code>
+                    </li>
+                    <li>
                         Disable{' '}
-                        <code>
-                            PKCE, Require secret for Web Server, Require secret for Refresh Token
-                        </code>
+                        <code>Require secret for Web Server, Require secret for Refresh Token</code>{' '}
+                        (sftools is a public client with no secret)
+                    </li>
+                    <li>
+                        Requiring <code>DPoP</code> is optional; if you do, use the DPoP session
+                        type, since Bearer and Legacy sessions can't sign in to that app
+                    </li>
+                    <li>
+                        Legacy sessions without the proxy use the implicit flow, so the app must
+                        allow it
                     </li>
                 </ol>
             </details>

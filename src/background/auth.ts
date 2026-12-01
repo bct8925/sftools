@@ -10,6 +10,11 @@ import { createDpopProof, getDpopJkt, handleDpopNonce, normalizeTokenType } from
 
 const NO_TOKEN_ROUTE =
     'Proxy not connected and no Salesforce site access. Connect the proxy or sign in again to allow access.';
+const NO_PROXY_ROUTE =
+    'Proxy not connected. Legacy sessions reach the token endpoint only through the proxy.';
+const DIRECT_BLOCKED =
+    'Chrome blocked the request to Salesforce even though site access is granted (an admin ' +
+    'policy can do this). Connect the proxy, or use the Legacy session type.';
 
 interface TokenExchangeSuccess {
     success: true;
@@ -61,10 +66,14 @@ interface TokenResponseBody {
 
 /**
  * True when the token endpoint can be reached: through the proxy, or directly with
- * granted Salesforce host access (no CORS)
+ * granted Salesforce host access (no CORS). proxyOnly (Legacy sessions) skips the direct route.
  */
-export async function canReachTokenEndpoint(loginDomain: string): Promise<boolean> {
-    return isProxyConnected() || hasHostAccess(`${loginDomain}/services/oauth2/token`);
+export async function canReachTokenEndpoint(
+    loginDomain: string,
+    proxyOnly = false
+): Promise<boolean> {
+    if (isProxyConnected()) return true;
+    return !proxyOnly && hasHostAccess(`${loginDomain}/services/oauth2/token`);
 }
 
 async function sendTokenRequest(
@@ -83,7 +92,13 @@ async function sendTokenRequest(
     }
 
     // Direct from the service worker: needs granted host access to skip CORS
-    const response = await fetch(tokenUrl, { method: 'POST', headers, body });
+    let response: Response;
+    try {
+        response = await fetch(tokenUrl, { method: 'POST', headers, body });
+    } catch {
+        // Granted site access can still be blocked, e.g. by an admin runtime_blocked_hosts policy
+        throw new Error(DIRECT_BLOCKED);
+    }
     const responseHeaders: Record<string, string> = {};
     response.headers.forEach((value, key) => {
         responseHeaders[key.toLowerCase()] = value;
@@ -164,6 +179,7 @@ function parseTokenError(response: ProxyRestResponse, fallback: string): string 
  * Returns token data for the callback page to handle storage
  * @param codeVerifier - PKCE code verifier for the code challenge sent to /authorize
  * @param useDpop - request DPoP-bound tokens (default); false for a Bearer session
+ * @param proxyOnly - Legacy session: only through the proxy, never directly
  */
 export async function exchangeCodeForTokens(
     code: string,
@@ -171,11 +187,12 @@ export async function exchangeCodeForTokens(
     loginDomain: string,
     clientId: string,
     codeVerifier?: string,
-    useDpop = true
+    useDpop = true,
+    proxyOnly = false
 ): Promise<TokenExchangeResult> {
     const normalizedDomain = loginDomain || 'https://login.salesforce.com';
-    if (!(await canReachTokenEndpoint(normalizedDomain))) {
-        return { success: false, error: NO_TOKEN_ROUTE };
+    if (!(await canReachTokenEndpoint(normalizedDomain, proxyOnly))) {
+        return { success: false, error: proxyOnly ? NO_PROXY_ROUTE : NO_TOKEN_ROUTE };
     }
 
     try {
@@ -270,8 +287,10 @@ export function refreshAccessToken(connection: SalesforceConnection): Promise<To
             }
 
             const loginDomain = current.loginDomain || 'https://login.salesforce.com';
-            if (!(await canReachTokenEndpoint(loginDomain))) {
-                return { success: false, error: NO_TOKEN_ROUTE };
+            // Legacy sessions keep the pre-DPoP behavior: refresh only through the proxy
+            const proxyOnly = current.sessionType === 'Legacy';
+            if (!(await canReachTokenEndpoint(loginDomain, proxyOnly))) {
+                return { success: false, error: proxyOnly ? NO_PROXY_ROUTE : NO_TOKEN_ROUTE };
             }
 
             const tokenUrl = `${loginDomain}/services/oauth2/token`;

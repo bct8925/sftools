@@ -1,6 +1,6 @@
 ---
 description: Generate release notes and create a GitHub release for the current version
-allowed-tools: Bash(jq:*), Bash(gh release view:*), Bash(gh release list:*), Bash(gh release create:*), Bash(git log:*), Bash(git diff:*), Bash(git tag:*), Read
+allowed-tools: Bash(jq:*), Bash(gh release view:*), Bash(gh release list:*), Bash(gh release create:*), Bash(git log:*), Bash(git diff:*), Bash(git tag:*), Bash(git merge-base:*), Read
 ---
 
 # Generate Release Notes

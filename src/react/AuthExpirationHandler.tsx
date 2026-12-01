@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useConnection } from '../contexts/ConnectionContext';
 import { onAuthExpired, loadConnections, getSessionType } from '../auth/auth';
-import { startAuthorization } from '../auth/start-authorization';
+import { startAuthorizationWithLegacyOffer } from '../auth/start-authorization';
 import { Modal } from '../components/modal/Modal';
 import { getPlatform } from '../platform';
 import type { SalesforceConnection } from '../types/salesforce';
@@ -39,13 +39,14 @@ export function AuthExpirationHandler() {
     const handleReauthorize = useCallback(async () => {
         if (!expiredConnection) return;
 
-        // Start OAuth flow
-        await startAuthorization(
+        // Start OAuth flow; offers Legacy if this session type can't sign in
+        const started = await startAuthorizationWithLegacyOffer(
             expiredConnection.instanceUrl,
             expiredConnection.clientId,
             expiredConnection.id,
             getSessionType(expiredConnection)
         );
+        if (!started) return;
 
         setIsOpen(false);
     }, [expiredConnection]);

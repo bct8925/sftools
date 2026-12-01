@@ -726,6 +726,54 @@ describe('background/auth', () => {
             expect(connections[0].refreshToken).toBe('rt-2');
         });
 
+        it('explains a direct request that Chrome blocks despite site access', async () => {
+            fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+
+            const result = await exchangeCodeForTokens(
+                'c',
+                'r',
+                'https://login.salesforce.com',
+                'cid',
+                'v'
+            );
+
+            expect(result.success).toBe(false);
+            expect((result as { error: string }).error).toMatch(/Chrome blocked the request/);
+            expect((result as { error: string }).error).toMatch(/Legacy/);
+        });
+
+        it('does not exchange a Legacy session code directly, even with site access', async () => {
+            const result = await exchangeCodeForTokens(
+                'c',
+                'r',
+                'https://login.salesforce.com',
+                'cid',
+                'v',
+                false,
+                true
+            );
+
+            expect(result).toEqual({
+                success: false,
+                error: 'Proxy not connected. Legacy sessions reach the token endpoint only through the proxy.',
+            });
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it('does not refresh a Legacy session directly, even with site access', async () => {
+            const connection = createMockConnection({
+                id: 'legacy',
+                refreshToken: 'rt-1',
+                sessionType: 'Legacy',
+            });
+            chromeMock._setStorageData({ connections: [connection] });
+
+            const result = await refreshAccessToken(connection as never);
+
+            expect(result.success).toBe(false);
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
         it('does not call the token endpoint without proxy or site access', async () => {
             chromeMock.permissions.contains.mockResolvedValue(false);
 

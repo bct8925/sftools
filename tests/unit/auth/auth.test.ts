@@ -39,6 +39,7 @@ import {
     migrateFromSingleConnection,
     migrateCustomConnectedApp,
     getSessionType,
+    getSessionLabel,
 } from '../../../src/auth/auth.js';
 import {
     saveConnections,
@@ -197,6 +198,27 @@ describe('auth', () => {
 
         it('keeps a Bearer choice', () => {
             expect(getSessionType({ sessionType: 'Bearer' })).toBe('Bearer');
+        });
+
+        it('keeps a Legacy choice', () => {
+            expect(getSessionType({ sessionType: 'Legacy' })).toBe('Legacy');
+        });
+    });
+
+    describe('getSessionLabel', () => {
+        it('shows the issued token type', () => {
+            expect(getSessionLabel({ tokenType: 'DPoP' })).toBe('DPoP');
+            expect(getSessionLabel({ tokenType: 'Bearer', sessionType: 'Bearer' })).toBe('Bearer');
+            expect(getSessionLabel({})).toBe('Bearer');
+        });
+
+        it('shows Legacy for a Bearer token from a Legacy session', () => {
+            expect(getSessionLabel({ tokenType: 'Bearer', sessionType: 'Legacy' })).toBe('Legacy');
+            expect(getSessionLabel({ sessionType: 'Legacy' })).toBe('Legacy');
+        });
+
+        it('shows DPoP until a Legacy choice is re-authorized', () => {
+            expect(getSessionLabel({ tokenType: 'DPoP', sessionType: 'Legacy' })).toBe('DPoP');
         });
     });
 

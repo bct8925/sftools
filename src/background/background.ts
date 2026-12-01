@@ -66,6 +66,8 @@ interface TokenExchangeRequest {
     codeVerifier?: string;
     /** False for a Bearer session (no DPoP proof); absent means DPoP */
     useDpop?: boolean;
+    /** Legacy session: only through the proxy, never directly with site access */
+    proxyOnly?: boolean;
 }
 
 interface ProxyFetchRequest {
@@ -407,7 +409,10 @@ async function handle401WithRefresh(
 
     const canRefresh =
         !!connection?.refreshToken &&
-        (await canReachTokenEndpoint(connection.loginDomain || 'https://login.salesforce.com'));
+        (await canReachTokenEndpoint(
+            connection.loginDomain || 'https://login.salesforce.com',
+            connection.sessionType === 'Legacy'
+        ));
 
     if (connection && canRefresh) {
         debugInfo('Got 401, attempting token refresh for connection:', connectionId);
@@ -510,7 +515,8 @@ const handlers: Record<string, (request: BackgroundRequest) => Promise<ProxyResp
             req.loginDomain,
             req.clientId,
             req.codeVerifier,
-            req.useDpop !== false
+            req.useDpop !== false,
+            req.proxyOnly === true
         );
     },
 

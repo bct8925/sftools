@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { chromeMock } from '../mocks/chrome';
 
 Object.assign(globalThis, { chrome: chromeMock });
@@ -20,7 +20,14 @@ vi.mock('../../../src/auth/auth', () => ({
     CALLBACK_URL: 'https://extension-id/callback',
 }));
 
-import { startAuthorization } from '../../../src/auth/start-authorization';
+import {
+    startAuthorization,
+    startAuthorizationWithLegacyOffer,
+} from '../../../src/auth/start-authorization';
+import {
+    NO_SIGN_IN_ROUTE,
+    LEGACY_SIGN_IN_OFFER,
+} from '../../../src/auth/start-authorization.testing';
 import { detectLoginDomain, buildOAuthUrl } from '../../../src/lib/app-utils';
 import { setPendingAuth, generateOAuthState, getOAuthCredentials } from '../../../src/auth/auth';
 import { createCodeChallenge } from '../../../src/auth/pkce.testing';
@@ -29,6 +36,8 @@ describe('startAuthorization', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         chromeMock._reset();
+        // Proxy connected unless a test says otherwise (DPoP and Bearer need a token route)
+        chromeMock.runtime.sendMessage.mockResolvedValue({ connected: true });
     });
 
     describe('domain detection', () => {
@@ -124,10 +133,10 @@ describe('startAuthorization', () => {
             );
         });
 
-        it('uses implicit flow when proxy is not connected', async () => {
+        it('uses implicit flow for a Legacy session when proxy is not connected', async () => {
             chromeMock.runtime.sendMessage.mockResolvedValue({ connected: false });
 
-            await startAuthorization('https://login.salesforce.com', null, null);
+            await startAuthorization('https://login.salesforce.com', null, null, 'Legacy');
 
             expect(buildOAuthUrl).toHaveBeenCalledWith(
                 expect.any(String),
@@ -140,10 +149,10 @@ describe('startAuthorization', () => {
             );
         });
 
-        it('uses implicit flow when proxy check fails', async () => {
+        it('uses implicit flow for a Legacy session when proxy check fails', async () => {
             chromeMock.runtime.sendMessage.mockRejectedValue(new Error('No proxy'));
 
-            await startAuthorization('https://login.salesforce.com', null, null);
+            await startAuthorization('https://login.salesforce.com', null, null, 'Legacy');
 
             expect(buildOAuthUrl).toHaveBeenCalledWith(
                 expect.any(String),
@@ -195,7 +204,7 @@ describe('startAuthorization', () => {
                 clientId: 'cid',
                 connectionId: 'conn-1',
                 state: 'mock-state-123',
-                codeVerifier: null,
+                codeVerifier: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
                 sessionType: 'DPoP',
             });
         });
@@ -253,22 +262,65 @@ describe('startAuthorization', () => {
             expect(chromeMock.permissions.contains).not.toHaveBeenCalled();
         });
 
-        it('falls back to the implicit flow when site access is declined', async () => {
-            chromeMock.runtime.sendMessage.mockResolvedValue({ connected: false });
-            chromeMock.permissions.request.mockResolvedValue(false);
+        it.each(['DPoP', 'Bearer'] as const)(
+            'does not sign in a %s session when site access is declined',
+            async sessionType => {
+                chromeMock.runtime.sendMessage.mockResolvedValue({ connected: false });
+                chromeMock.permissions.request.mockResolvedValue(false);
 
-            await startAuthorization('https://login.salesforce.com', null, null);
+                await expect(
+                    startAuthorization('https://login.salesforce.com', null, 'c1', sessionType)
+                ).rejects.toThrow(NO_SIGN_IN_ROUTE);
 
-            expect(vi.mocked(buildOAuthUrl).mock.calls[0][4]).toBe(false);
-        });
+                // No silent implicit (Bearer) sign-in that would ignore the chosen type
+                expect(buildOAuthUrl).not.toHaveBeenCalled();
+                expect(setPendingAuth).not.toHaveBeenCalled();
+                expect(chromeMock.tabs.create).not.toHaveBeenCalled();
+            }
+        );
 
         it('stores no verifier in the implicit flow', async () => {
             chromeMock.runtime.sendMessage.mockResolvedValue({ connected: false });
 
-            await startAuthorization('https://login.salesforce.com', null, null);
+            await startAuthorization('https://login.salesforce.com', null, null, 'Legacy');
 
             expect(vi.mocked(setPendingAuth).mock.calls[0][0].codeVerifier).toBeNull();
             expect(vi.mocked(buildOAuthUrl).mock.calls[0][5]).toBeUndefined();
+        });
+    });
+
+    describe('Legacy session', () => {
+        it('never asks for site access and uses the implicit flow without the proxy', async () => {
+            chromeMock.runtime.sendMessage.mockResolvedValue({ connected: false });
+            chromeMock.permissions.contains.mockResolvedValue(true);
+            chromeMock.permissions.request.mockResolvedValue(true);
+
+            await startAuthorization('https://login.salesforce.com', null, null, 'Legacy');
+
+            expect(chromeMock.permissions.contains).not.toHaveBeenCalled();
+            expect(chromeMock.permissions.request).not.toHaveBeenCalled();
+            expect(vi.mocked(buildOAuthUrl).mock.calls[0][4]).toBe(false);
+            expect(vi.mocked(setPendingAuth).mock.calls[0][0]).toMatchObject({
+                codeVerifier: null,
+                sessionType: 'Legacy',
+            });
+        });
+
+        it('uses the code flow through the proxy without dpop_jkt', async () => {
+            chromeMock.runtime.sendMessage.mockImplementation((message: { type: string }) =>
+                Promise.resolve(
+                    message.type === 'getDpopJkt'
+                        ? { success: true, jkt: 'thumb' }
+                        : { connected: true }
+                )
+            );
+
+            await startAuthorization('https://login.salesforce.com', null, null, 'Legacy');
+
+            expect(chromeMock.runtime.sendMessage).not.toHaveBeenCalledWith({ type: 'getDpopJkt' });
+            expect(vi.mocked(buildOAuthUrl).mock.calls[0][4]).toBe(true);
+            expect(vi.mocked(buildOAuthUrl).mock.calls[0][6]).toBeUndefined();
+            expect(vi.mocked(setPendingAuth).mock.calls[0][0].sessionType).toBe('Legacy');
         });
     });
 
@@ -320,9 +372,97 @@ describe('startAuthorization', () => {
         it('does not ask for a thumbprint in the implicit flow', async () => {
             chromeMock.runtime.sendMessage.mockResolvedValue({ connected: false });
 
-            await startAuthorization('https://login.salesforce.com', null, null);
+            await startAuthorization('https://login.salesforce.com', null, null, 'Legacy');
 
             expect(chromeMock.runtime.sendMessage).not.toHaveBeenCalledWith({ type: 'getDpopJkt' });
+        });
+    });
+
+    describe('startAuthorizationWithLegacyOffer', () => {
+        const confirmMock = vi.fn();
+        const alertMock = vi.fn();
+
+        beforeEach(() => {
+            confirmMock.mockReset();
+            alertMock.mockReset();
+            vi.stubGlobal('confirm', confirmMock);
+            vi.stubGlobal('alert', alertMock);
+        });
+
+        afterEach(() => {
+            vi.unstubAllGlobals();
+            Object.assign(globalThis, { chrome: chromeMock });
+        });
+
+        it('signs in with the chosen session type when it can', async () => {
+            const started = await startAuthorizationWithLegacyOffer(
+                'https://login.salesforce.com',
+                null,
+                'c1',
+                'DPoP'
+            );
+
+            expect(started).toBe(true);
+            expect(confirmMock).not.toHaveBeenCalled();
+            expect(vi.mocked(setPendingAuth).mock.calls[0][0].sessionType).toBe('DPoP');
+        });
+
+        it('offers a Legacy sign-in when DPoP has no route, and signs in with it', async () => {
+            chromeMock.runtime.sendMessage.mockResolvedValue({ connected: false });
+            confirmMock.mockReturnValue(true);
+
+            const started = await startAuthorizationWithLegacyOffer(
+                'https://login.salesforce.com',
+                'cid',
+                'c1',
+                'DPoP'
+            );
+
+            expect(started).toBe(true);
+            expect(confirmMock).toHaveBeenCalledWith(LEGACY_SIGN_IN_OFFER);
+            expect(setPendingAuth).toHaveBeenCalledTimes(1);
+            expect(vi.mocked(setPendingAuth).mock.calls[0][0]).toMatchObject({
+                clientId: 'cid',
+                connectionId: 'c1',
+                sessionType: 'Legacy',
+            });
+            expect(vi.mocked(buildOAuthUrl).mock.calls[0][4]).toBe(false);
+            expect(chromeMock.tabs.create).toHaveBeenCalledTimes(1);
+        });
+
+        it('does nothing when the Legacy offer is declined', async () => {
+            chromeMock.runtime.sendMessage.mockResolvedValue({ connected: false });
+            confirmMock.mockReturnValue(false);
+
+            const started = await startAuthorizationWithLegacyOffer(
+                'https://login.salesforce.com',
+                null,
+                'c1',
+                'Bearer'
+            );
+
+            expect(started).toBe(false);
+            expect(setPendingAuth).not.toHaveBeenCalled();
+            expect(chromeMock.tabs.create).not.toHaveBeenCalled();
+            expect(alertMock).not.toHaveBeenCalled();
+        });
+
+        it('shows other errors without offering Legacy', async () => {
+            vi.mocked(getOAuthCredentials).mockRejectedValueOnce(new Error('boom'));
+
+            const started = await startAuthorizationWithLegacyOffer(null, null, null, 'DPoP');
+
+            expect(started).toBe(false);
+            expect(confirmMock).not.toHaveBeenCalled();
+            expect(alertMock).toHaveBeenCalledWith('boom');
+        });
+
+        it('keeps the no-route message for direct callers', async () => {
+            chromeMock.runtime.sendMessage.mockResolvedValue({ connected: false });
+
+            await expect(
+                startAuthorization('https://login.salesforce.com', null, null)
+            ).rejects.toThrow(NO_SIGN_IN_ROUTE);
         });
     });
 });

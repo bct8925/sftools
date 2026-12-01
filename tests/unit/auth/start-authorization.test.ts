@@ -23,7 +23,7 @@ vi.mock('../../../src/auth/auth', () => ({
 import { startAuthorization } from '../../../src/auth/start-authorization';
 import { detectLoginDomain, buildOAuthUrl } from '../../../src/lib/app-utils';
 import { setPendingAuth, generateOAuthState, getOAuthCredentials } from '../../../src/auth/auth';
-import { createCodeChallenge } from '../../../src/auth/pkce';
+import { createCodeChallenge } from '../../../src/auth/pkce.testing';
 
 describe('startAuthorization', () => {
     beforeEach(() => {

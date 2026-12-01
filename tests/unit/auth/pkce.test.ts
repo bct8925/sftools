@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { createCodeChallenge, generatePkcePair } from '../../../src/auth/pkce';
+import { generatePkcePair } from '../../../src/auth/pkce';
+import { createCodeChallenge } from '../../../src/auth/pkce.testing';
 
 describe('auth/pkce', () => {
     it('matches the RFC 7636 appendix B example', async () => {

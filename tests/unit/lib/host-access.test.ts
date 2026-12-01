@@ -1,11 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { chromeMock } from '../mocks/chrome';
-import {
-    SALESFORCE_HOST_PATTERNS,
-    ensureSalesforceHostAccess,
-    hasHostAccess,
-    isSalesforceHost,
-} from '../../../src/lib/host-access';
+import { ensureSalesforceHostAccess, hasHostAccess } from '../../../src/lib/host-access';
+import { SALESFORCE_HOST_PATTERNS, isSalesforceHost } from '../../../src/lib/host-access.testing';
 import manifest from '../../../manifest.json';
 
 Object.assign(globalThis, { chrome: chromeMock });

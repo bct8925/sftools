@@ -11,11 +11,14 @@ export class SettingsTabPage extends BasePage {
     readonly connectionList: Locator;
     readonly connectionItems: Locator;
     readonly addConnectionBtn: Locator;
+    readonly addSessionTypeSelect: Locator;
+    readonly sessionBadge: Locator;
 
     // Edit modal elements
     readonly editModal: Locator;
     readonly editLabelInput: Locator;
     readonly editSaveBtn: Locator;
+    readonly editSessionTypeSelect: Locator;
 
     constructor(page: Page) {
         super(page);
@@ -28,10 +31,13 @@ export class SettingsTabPage extends BasePage {
         // Connection list
         this.connectionList = page.locator('[data-testid="settings-connection-list"]');
         this.connectionItems = page.locator('[data-testid="settings-connection-item"]');
-        this.addConnectionBtn = page.locator('[data-testid="settings-add-connection-btn"]');
+        this.addConnectionBtn = page.getByRole('button', { name: '+ Add Connection' });
+        this.addSessionTypeSelect = page.locator('[data-testid="add-connection-session-type"]');
+        this.sessionBadge = page.locator('[data-testid="connection-session-badge"]');
 
         // Edit modal
         this.editModal = page.locator('[data-testid="settings-edit-modal"]');
+        this.editSessionTypeSelect = page.locator('[data-testid="edit-connection-session-type"]');
         this.editLabelInput = page.locator('[data-testid="settings-edit-label"]');
         this.editSaveBtn = page.locator('[data-testid="settings-edit-save-btn"]');
     }
@@ -84,6 +90,22 @@ export class SettingsTabPage extends BasePage {
         if (await this.lightThemeRadio.isChecked()) return 'light';
         if (await this.darkThemeRadio.isChecked()) return 'dark';
         return null;
+    }
+
+    /**
+     * Open the add connection form
+     */
+    async openAddConnectionForm(): Promise<void> {
+        await this.slowClick(this.addConnectionBtn);
+        await this.addSessionTypeSelect.waitFor({ state: 'visible', timeout: 5000 });
+    }
+
+    /**
+     * Open the edit modal for the first connection
+     */
+    async openEditConnectionModal(): Promise<void> {
+        await this.slowClick(this.page.getByTitle('Edit', { exact: true }).first());
+        await this.editSessionTypeSelect.waitFor({ state: 'visible', timeout: 5000 });
     }
 
     /**

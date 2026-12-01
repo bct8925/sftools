@@ -11,12 +11,12 @@ const SANDBOX_LOGIN = 'https://test.salesforce.com';
 
 /**
  * Settings > Connections in VS Code.
- * Orgs come from the Salesforce CLI, so this lists them and offers "Use",
- * "Set as default" (sf config set target-org), "Refresh" and "Log in" (which runs
+ * Orgs come from the Salesforce CLI, so this lists them and offers
+ * "Set Default" (sf config set target-org), "Refresh" and "Log in" (which runs
  * `sf org login web` in the extension host).
  */
 export function SfCliOrgList() {
-    const { connections, activeConnection, setActiveConnection } = useConnection();
+    const { connections, activeConnection } = useConnection();
     const toast = useToast();
     const [showLoginForm, setShowLoginForm] = useState(false);
     const [loginUrl, setLoginUrl] = useState(PRODUCTION_LOGIN);
@@ -114,30 +114,20 @@ export function SfCliOrgList() {
                                         )}
                                     </div>
                                 </div>
-                                {(!isActive || !conn.isDefault) && (
+                                {!conn.isDefault && conn.username && (
                                     <div className={cardStyles.connectionActions}>
-                                        {!conn.isDefault && conn.username && (
-                                            <button
-                                                className="button-neutral"
-                                                onClick={() =>
-                                                    handleSetDefault(conn.username!, conn.label)
-                                                }
-                                                disabled={settingDefault !== null}
-                                                data-testid="sf-cli-set-default"
-                                            >
-                                                {settingDefault === conn.username
-                                                    ? 'Setting...'
-                                                    : 'Set as Default'}
-                                            </button>
-                                        )}
-                                        {!isActive && (
-                                            <button
-                                                className="button-neutral"
-                                                onClick={() => setActiveConnection(conn)}
-                                            >
-                                                Use
-                                            </button>
-                                        )}
+                                        <button
+                                            className="button-neutral"
+                                            onClick={() =>
+                                                handleSetDefault(conn.username!, conn.label)
+                                            }
+                                            disabled={settingDefault !== null}
+                                            data-testid="sf-cli-set-default"
+                                        >
+                                            {settingDefault === conn.username
+                                                ? 'Setting...'
+                                                : 'Set Default'}
+                                        </button>
                                     </div>
                                 )}
                             </div>

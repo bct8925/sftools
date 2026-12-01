@@ -108,8 +108,9 @@ export function ProxySettings() {
                     <li>Save the CORS entry</li>
                 </ol>
                 <p>
-                    <strong>Note:</strong> When the local proxy is enabled, CORS restrictions are
-                    bypassed automatically and this configuration is not required.
+                    <strong>Note:</strong> Not required when the local proxy is connected, or when
+                    you allowed Salesforce site access at sign-in (DPoP and Bearer sessions). Legacy
+                    sessions without the proxy need this entry.
                 </p>
             </details>
         </div>

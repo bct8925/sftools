@@ -14,6 +14,7 @@ Developer tools for Salesforce, built as a Chrome extension.
 - **Record Viewer** - View and edit individual record fields directly from any Salesforce page
 - **Utility Tools** - Debug log management, flow cleanup, and more
 - **Multi-Org Support** - Connect to multiple Salesforce orgs and switch between them
+- **Secure Sign-in** - OAuth with PKCE, refresh token rotation, and DPoP sessions bound to your device; optional Salesforce site access removes the need for the proxy or a CORS entry
 - **Dark Mode** - Light and dark themes with system preference detection
 
 ## Installation

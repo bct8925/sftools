@@ -82,6 +82,13 @@ MULTI-ORG SUPPORT
 - Each browser window can use a different connection
 - Configure custom Connected Apps per connection
 
+SECURE SIGN-IN
+- OAuth 2.0 authorization code flow with PKCE
+- Refresh tokens with rotation, so sessions renew automatically
+- DPoP sessions (default): tokens are bound to a key on your device, so a copied token can't be used elsewhere
+- Choose the session type per connection: DPoP, Bearer (needed for streaming), or Legacy
+- Optional Salesforce site access lets you sign in without the local proxy or a CORS setup. It's requested only when needed, and sftools never reads or changes the Salesforce pages you browse
+
 SETTINGS
 - Theme: system, light, or dark mode
 - Local proxy connection status and configuration

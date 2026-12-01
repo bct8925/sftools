@@ -185,10 +185,20 @@ export function ConnectionList({ onEditConnection }: ConnectionListProps) {
                         OAuth Scopes: <code>api, web, refresh_token</code>
                     </li>
                     <li>
+                        Require <code>PKCE</code> and enable <code>refresh token rotation</code>
+                    </li>
+                    <li>
                         Disable{' '}
-                        <code>
-                            PKCE, Require secret for Web Server, Require secret for Refresh Token
-                        </code>
+                        <code>Require secret for Web Server, Require secret for Refresh Token</code>{' '}
+                        (sftools is a public client with no secret)
+                    </li>
+                    <li>
+                        Requiring <code>DPoP</code> is optional; if you do, use the DPoP session
+                        type, since Bearer and Legacy sessions can't sign in to that app
+                    </li>
+                    <li>
+                        Legacy sessions without the proxy use the implicit flow, so the app must
+                        allow it
                     </li>
                 </ol>
             </details>

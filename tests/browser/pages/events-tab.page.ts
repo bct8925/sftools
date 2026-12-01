@@ -13,6 +13,7 @@ export class EventsTabPage extends BasePage {
     readonly subscribeBtn: Locator;
     readonly streamStatus: Locator;
     readonly clearStreamBtn: Locator;
+    readonly streamingUnsupportedNotice: Locator;
 
     // Publish Elements
     readonly publishChannelSelect: Locator;
@@ -38,6 +39,9 @@ export class EventsTabPage extends BasePage {
         this.subscribeBtn = page.locator('[data-testid="event-subscribe-btn"]');
         this.streamStatus = page.locator('[role="alert"]').first();
         this.clearStreamBtn = page.locator('[data-testid="event-clear-btn"]');
+        this.streamingUnsupportedNotice = page.locator(
+            '[data-testid="event-streaming-unsupported"]'
+        );
 
         // Settings
         this.settingsBtn = page.locator('[data-testid="event-settings-btn"]');

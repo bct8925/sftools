@@ -8,6 +8,7 @@ import type { Page, BrowserContext } from 'playwright';
 import { getTestContext, getBrowserContext, BrowserTestContext } from './setup';
 import { MockRouter } from '../shared/mocks/index.js';
 import { DEFAULT_CONFIG } from './types';
+import type { SalesforceConnection } from '../../src/types/salesforce';
 
 // Page object imports
 import { QueryTabPage } from './pages/query-tab.page';
@@ -122,6 +123,25 @@ export async function navigateToRecord(objectType: string, recordId: string): Pr
 
     await page.goto(url);
     await page.waitForLoadState('networkidle');
+}
+
+/**
+ * Merge fields into the mock connection and notify the app.
+ * Call after navigating, since the Chrome mock re-seeds storage on each page load.
+ */
+export async function patchMockConnection(
+    fields: Partial<Pick<SalesforceConnection, 'tokenType' | 'sessionType'>>
+): Promise<void> {
+    const { page } = getTestContext();
+    await page.evaluate(patch => {
+        const mock = window.__chromeMock!;
+        const oldConnections = mock.getStorage().connections as Record<string, unknown>[];
+        const newConnections = oldConnections.map(conn => ({ ...conn, ...patch }));
+        mock.setStorage({ connections: newConnections });
+        mock.triggerStorageChange({
+            connections: { oldValue: oldConnections, newValue: newConnections },
+        });
+    }, fields);
 }
 
 /**

@@ -576,7 +576,6 @@ const handlers: Record<string, (request: BackgroundRequest) => Promise<ProxyResp
             tenantId: req.tenantId,
         });
     }),
-
 };
 
 chrome.runtime.onMessage.addListener(

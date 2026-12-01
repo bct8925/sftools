@@ -25,3 +25,5 @@ vault/.obsidian/workspace-mobile.json
 
 # VS Code extension package
 *.vsix
+
+.sf/

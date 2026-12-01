@@ -98,6 +98,7 @@ interface SalesforceConnection {
   accessToken: string;
   refreshToken: string | null;
   tokenType?: 'Bearer' | 'DPoP'; // absent = Bearer; DPoP tokens need a proof per request (added by the service worker)
+  sessionType?: 'DPoP' | 'Bearer' | 'Legacy'; // what the user asked for at sign-in; absent = DPoP (getSessionType)
   clientId: string | null; // Per-connection OAuth Client ID
   createdAt?: number;
   lastUsedAt?: number;
@@ -224,7 +225,7 @@ await startAuthorization(
 #### Flow Details
 
 1. **Domain Detection**: Uses provided domain or detects from active tab URL
-2. **Flow Selection**: Code flow (PKCE) when the proxy is connected, or when the user grants optional Salesforce host access (`ensureSalesforceHostAccess` in `src/lib/host-access.ts`, asked once from the click). Implicit flow only if both are unavailable or declined
+2. **Flow Selection**: Code flow (PKCE) when the proxy is connected, or when the user grants optional Salesforce host access (`ensureSalesforceHostAccess` in `src/lib/host-access.ts`, asked once from the click). DPoP and Bearer never fall back to the implicit flow: without either route `startAuthorization` throws `NoSignInRouteError`; sign-in buttons call `startAuthorizationWithLegacyOffer`, which then offers a Legacy sign-in on the spot, so a session type change can't silently not apply. A **Legacy** session never asks for site access (it can be granted but blocked, e.g. by an admin `runtime_blocked_hosts` policy): code flow through the proxy, otherwise implicit, like sign-in before DPoP. Its token requests (exchange and refresh) also go only through the proxy (`proxyOnly`)
 3. **Client ID**: Uses override or falls back to connection's clientId or manifest default
 4. **State Generation**: Generates CSRF state parameter via `generateOAuthState()`
 5. **Pending Auth**: Stores parameters via `setPendingAuth()` for callback

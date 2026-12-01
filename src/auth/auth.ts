@@ -1,7 +1,7 @@
 // Frontend Auth Module for sftools
 // Used by content scripts (app.js, etc.) - NOT the service worker
 
-import type { SalesforceConnection, TokenType } from '../types/salesforce';
+import type { SalesforceConnection, SessionType, TokenType } from '../types/salesforce';
 import { debugInfo } from '../lib/debug';
 import { isExpired } from '../lib/date-utils';
 import { getPlatform, storage } from '../platform';
@@ -22,8 +22,8 @@ export interface PendingAuth {
     state: string;
     /** PKCE code verifier (code flow only) */
     codeVerifier?: string | null;
-    /** Session type to request: DPoP (default) or Bearer */
-    sessionType?: TokenType;
+    /** Session type to request: DPoP (default), Bearer or Legacy */
+    sessionType?: SessionType;
     createdAt?: number;
 }
 
@@ -81,11 +81,22 @@ export function getInstanceUrl(): string {
     return INSTANCE_URL;
 }
 
-/** Session type to request when (re-)authorizing a connection: DPoP unless the user chose Bearer */
+/** Session type to request when (re-)authorizing a connection: DPoP unless the user chose another */
 export function getSessionType(
     connection: Pick<SalesforceConnection, 'sessionType'> | null | undefined
-): TokenType {
+): SessionType {
     return connection?.sessionType ?? 'DPoP';
+}
+
+/**
+ * Session to show for a connection: the token type Salesforce issued, or Legacy for a
+ * Bearer session the user asked to keep without Salesforce site access
+ */
+export function getSessionLabel(
+    connection: Pick<SalesforceConnection, 'tokenType' | 'sessionType'>
+): SessionType {
+    const tokenType = connection.tokenType ?? 'Bearer';
+    return tokenType === 'Bearer' && connection.sessionType === 'Legacy' ? 'Legacy' : tokenType;
 }
 
 export function isAuthenticated(): boolean {

@@ -1,6 +1,13 @@
 // OAuth token type. DPoP tokens are bound to the extension's key and need a proof per request.
 export type TokenType = 'Bearer' | 'DPoP';
 
+/**
+ * Session type the user picks for sign-in. Legacy is the sign-in from before DPoP: it never
+ * asks for Salesforce site access, uses the code flow only through the proxy, and otherwise
+ * the implicit flow. Its tokens are Bearer.
+ */
+export type SessionType = TokenType | 'Legacy';
+
 // Salesforce Connection
 export interface SalesforceConnection {
     id: string;
@@ -14,9 +21,10 @@ export interface SalesforceConnection {
     /**
      * Session type the user asked for; absent means DPoP (the default). Bearer gives up
      * token binding but works with the streaming APIs, which don't accept DPoP yet.
+     * Legacy skips Salesforce site access (proxy or implicit flow only).
      * Takes effect at the next authorization; tokenType is what Salesforce issued.
      */
-    sessionType?: TokenType;
+    sessionType?: SessionType;
     clientId: string | null;
     createdAt: number;
     lastUsedAt: number;

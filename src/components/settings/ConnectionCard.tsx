@@ -1,6 +1,13 @@
 import type { SalesforceConnection } from '../../types/salesforce';
 import { icons } from '../../lib/icons';
+import { getSessionLabel } from '../../auth/auth';
 import styles from './ConnectionCard.module.css';
+
+const SESSION_TITLES = {
+    DPoP: 'DPoP session: bound to this browser; streaming unavailable',
+    Bearer: 'Bearer session',
+    Legacy: 'Legacy session: Bearer without Salesforce site access; refreshes only through the proxy',
+} as const;
 
 interface ConnectionCardProps {
     connection: SalesforceConnection;
@@ -34,14 +41,10 @@ export function ConnectionCard({
                     {connection.clientId && <span className={styles.badge}>Custom App</span>}
                     <span
                         className={styles.badge}
-                        title={
-                            connection.tokenType === 'DPoP'
-                                ? 'DPoP session: bound to this browser; streaming unavailable'
-                                : 'Bearer session'
-                        }
+                        title={SESSION_TITLES[getSessionLabel(connection)]}
                         data-testid="connection-session-badge"
                     >
-                        {connection.tokenType ?? 'Bearer'}
+                        {getSessionLabel(connection)}
                     </span>
                 </div>
             </div>

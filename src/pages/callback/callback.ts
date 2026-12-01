@@ -9,6 +9,7 @@ import {
     getOAuthCredentials,
     validateOAuthState,
     setActiveConnection,
+    getSessionType,
 } from '../../auth/auth';
 import { escapeHtml } from '../../lib/text-utils';
 import { smartFetch } from '../../api/fetch';
@@ -110,7 +111,9 @@ async function handleCodeFlow(code: string, state: string | null): Promise<void>
             loginDomain,
             clientId,
             codeVerifier: pendingAuth?.codeVerifier ?? undefined,
-            useDpop: pendingAuth?.sessionType !== 'Bearer',
+            useDpop: getSessionType(pendingAuth) === 'DPoP',
+            // Legacy sessions reach the token endpoint only through the proxy
+            proxyOnly: getSessionType(pendingAuth) === 'Legacy',
         })) as TokenExchangeResponse;
 
         if (response.success && response.instanceUrl && response.accessToken) {

@@ -183,7 +183,8 @@ describe('background service worker', () => {
                 'https://login.salesforce.com',
                 'cid',
                 'verifier',
-                true
+                true,
+                false
             );
         });
 
@@ -451,8 +452,30 @@ describe('background service worker', () => {
             });
 
             expect(res).toMatchObject({ success: true, status: 200 });
-            expect(canReachTokenEndpoint).toHaveBeenCalledWith(conn.loginDomain);
+            expect(canReachTokenEndpoint).toHaveBeenCalledWith(conn.loginDomain, false);
             expect(refreshAccessToken).toHaveBeenCalled();
+        });
+
+        it('checks only the proxy route before refreshing a Legacy session', async () => {
+            const conn = createMockConnection({
+                id: 'c1',
+                refreshToken: 'rt',
+                sessionType: 'Legacy',
+            });
+            chromeMock._setStorageData({ connections: [conn] });
+            vi.mocked(canReachTokenEndpoint).mockResolvedValue(false);
+            vi.mocked(globalThis.fetch).mockResolvedValueOnce(mockResponse(401, ''));
+
+            const res = await sendMessage({
+                type: 'fetch',
+                url: 'https://org.sf.com/api',
+                options: { method: 'GET', headers: { Authorization: 'Bearer old' } },
+                connectionId: 'c1',
+            });
+
+            expect(canReachTokenEndpoint).toHaveBeenCalledWith(conn.loginDomain, true);
+            expect(refreshAccessToken).not.toHaveBeenCalled();
+            expect(res).toMatchObject({ success: false, status: 401 });
         });
 
         it('skips refresh when no refresh token', async () => {

@@ -13,8 +13,9 @@ import { generatePkcePair } from './pkce';
 
 /** Error when a DPoP or Bearer session has no way to reach the token endpoint */
 export const NO_SIGN_IN_ROUTE =
-    'DPoP and Bearer sessions need the proxy or Salesforce site access. Connect the proxy, ' +
-    'allow site access when Chrome asks, or choose the Legacy session type.';
+    'DPoP and Bearer sessions need the proxy or Salesforce site access that Chrome does not ' +
+    'block. Connect the proxy, allow site access when Chrome asks, or choose the Legacy ' +
+    'session type.';
 
 /** Thrown by startAuthorization when a DPoP or Bearer session can't reach the token endpoint */
 class NoSignInRouteError extends Error {
@@ -27,7 +28,7 @@ class NoSignInRouteError extends Error {
 /** Question asked instead of NO_SIGN_IN_ROUTE when a sign-in button can switch to Legacy */
 export const LEGACY_SIGN_IN_OFFER =
     'DPoP and Bearer sessions need the proxy or Salesforce site access, and neither is ' +
-    'available.\n\nSign in with a Legacy session instead? It is a Bearer session that ' +
+    'available (Chrome may block site access by policy).\n\nSign in with a Legacy session instead? It is a Bearer session that ' +
     "doesn't need site access (without the proxy it has no automatic refresh).";
 
 /**
@@ -84,7 +85,7 @@ export async function startAuthorization(
         // Proxy not available
     }
     if (!useCodeFlow && sessionType !== 'Legacy') {
-        useCodeFlow = await ensureSalesforceHostAccess(loginDomain);
+        useCodeFlow = await canSignInDirectly(loginDomain);
         if (!useCodeFlow) throw new NoSignInRouteError();
     }
 
@@ -129,6 +130,25 @@ export async function startAuthorization(
         dpopJkt
     );
     chrome.tabs.create({ url: authUrl });
+}
+
+/**
+ * True when the service worker can reach the token endpoint without the proxy: site access
+ * is granted (asking for it if needed) and Chrome doesn't block it. An admin policy can block
+ * granted access, and then the code exchange would fail only after the user signed in.
+ */
+async function canSignInDirectly(loginDomain: string): Promise<boolean> {
+    if (!(await ensureSalesforceHostAccess(loginDomain))) return false;
+
+    try {
+        const response = await chrome.runtime.sendMessage({
+            type: 'checkTokenEndpoint',
+            loginDomain,
+        });
+        return response?.reachable === true;
+    } catch {
+        return false;
+    }
 }
 
 /**

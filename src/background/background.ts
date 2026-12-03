@@ -17,6 +17,7 @@ import {
     exchangeCodeForTokens,
     getAuthorizationDpopJkt,
     isReplacedAccessToken,
+    isTokenEndpointReachable,
     refreshAccessToken,
 } from './auth';
 import { DPOP_SCHEME, getTokenScheme, handleDpopNonce, withDpopProof } from './dpop';
@@ -51,6 +52,11 @@ interface CheckProxyConnectionRequest {
 
 interface GetDpopJktRequest {
     type: 'getDpopJkt';
+}
+
+interface CheckTokenEndpointRequest {
+    type: 'checkTokenEndpoint';
+    loginDomain: string;
 }
 
 interface GetProxyInfoRequest {
@@ -115,6 +121,7 @@ type BackgroundRequest =
     | DisconnectProxyRequest
     | CheckProxyConnectionRequest
     | GetDpopJktRequest
+    | CheckTokenEndpointRequest
     | GetProxyInfoRequest
     | TokenExchangeRequest
     | ProxyFetchRequest
@@ -501,6 +508,14 @@ const handlers: Record<string, (request: BackgroundRequest) => Promise<ProxyResp
 
     // Thumbprint of the DPoP key, sent as dpop_jkt on /authorize (the key lives here)
     getDpopJkt: async () => ({ success: true, jkt: await getAuthorizationDpopJkt() }),
+
+    // Sign-in asks before using the direct route: granted site access can still be blocked
+    checkTokenEndpoint: async (request: BackgroundRequest) => ({
+        success: true,
+        reachable: await isTokenEndpointReachable(
+            (request as CheckTokenEndpointRequest).loginDomain
+        ),
+    }),
 
     getProxyInfo: () => {
         const info = getProxyInfo();

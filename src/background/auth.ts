@@ -76,6 +76,20 @@ export async function canReachTokenEndpoint(
     return !proxyOnly && hasHostAccess(`${loginDomain}/services/oauth2/token`);
 }
 
+/**
+ * True when a direct request to the token endpoint gets any answer. Granted site access can
+ * still be blocked (an admin runtime_blocked_hosts policy), and the fetch then throws, so
+ * sign-in checks this before choosing the direct route over the Legacy one.
+ */
+export async function isTokenEndpointReachable(loginDomain: string): Promise<boolean> {
+    try {
+        await fetch(`${loginDomain}/services/oauth2/token`, { method: 'HEAD' });
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 async function sendTokenRequest(
     tokenUrl: string,
     headers: Record<string, string>,

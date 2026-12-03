@@ -24,6 +24,7 @@ import {
     clearAuthTokens,
     isReplacedAccessToken,
     getAuthorizationDpopJkt,
+    isTokenEndpointReachable,
 } from '../../../src/background/auth';
 import { setDpopKeyStore } from '../../../src/background/dpop.testing';
 import { createMemoryKeyStore, decodeProof, sha256Base64Url } from '../mocks/dpop';
@@ -772,6 +773,32 @@ describe('background/auth', () => {
 
             expect(result.success).toBe(false);
             expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it('reports the token endpoint reachable when it answers, even with an error', async () => {
+            // Setup
+            fetchMock.mockResolvedValue(new Response(null, { status: 400 }));
+
+            // Test
+            const reachable = await isTokenEndpointReachable('https://login.salesforce.com');
+
+            // Asserts
+            expect(reachable).toBe(true);
+            expect(fetchMock).toHaveBeenCalledWith(
+                'https://login.salesforce.com/services/oauth2/token',
+                { method: 'HEAD' }
+            );
+        });
+
+        it('reports the token endpoint unreachable when Chrome blocks the request', async () => {
+            // Setup
+            fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+
+            // Test
+            const reachable = await isTokenEndpointReachable('https://login.salesforce.com');
+
+            // Asserts
+            expect(reachable).toBe(false);
         });
 
         it('does not call the token endpoint without proxy or site access', async () => {

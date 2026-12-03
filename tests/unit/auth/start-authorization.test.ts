@@ -32,6 +32,15 @@ import { detectLoginDomain, buildOAuthUrl } from '../../../src/lib/app-utils';
 import { setPendingAuth, generateOAuthState, getOAuthCredentials } from '../../../src/auth/auth';
 import { createCodeChallenge } from '../../../src/auth/pkce.testing';
 
+/** Service worker answers: proxy status, and whether the token endpoint is reachable directly */
+function mockServiceWorker({ connected, reachable }: { connected: boolean; reachable: boolean }) {
+    chromeMock.runtime.sendMessage.mockImplementation((message: { type: string }) =>
+        Promise.resolve(
+            message.type === 'checkTokenEndpoint' ? { success: true, reachable } : { connected }
+        )
+    );
+}
+
 describe('startAuthorization', () => {
     beforeEach(() => {
         vi.clearAllMocks();
@@ -241,7 +250,7 @@ describe('startAuthorization', () => {
         });
 
         it('uses the code flow without the proxy once Salesforce site access is granted', async () => {
-            chromeMock.runtime.sendMessage.mockResolvedValue({ connected: false });
+            mockServiceWorker({ connected: false, reachable: true });
             chromeMock.permissions.request.mockResolvedValue(true);
 
             await startAuthorization('https://login.salesforce.com', null, null);
@@ -278,6 +287,63 @@ describe('startAuthorization', () => {
                 expect(chromeMock.tabs.create).not.toHaveBeenCalled();
             }
         );
+
+        it.each(['DPoP', 'Bearer'] as const)(
+            'does not sign in a %s session when Chrome blocks granted site access',
+            async sessionType => {
+                // Setup
+                mockServiceWorker({ connected: false, reachable: false });
+                chromeMock.permissions.contains.mockResolvedValue(true);
+
+                // Test
+                const result = startAuthorization(
+                    'https://login.salesforce.com',
+                    null,
+                    'c1',
+                    sessionType
+                );
+
+                // Asserts
+                await expect(result).rejects.toThrow(NO_SIGN_IN_ROUTE);
+                expect(chromeMock.runtime.sendMessage).toHaveBeenCalledWith({
+                    type: 'checkTokenEndpoint',
+                    loginDomain: 'https://login.salesforce.com',
+                });
+                expect(chromeMock.tabs.create).not.toHaveBeenCalled();
+            }
+        );
+
+        it('does not sign in directly when the reachability check fails', async () => {
+            // Setup
+            chromeMock.runtime.sendMessage.mockImplementation((message: { type: string }) =>
+                message.type === 'checkTokenEndpoint'
+                    ? Promise.reject(new Error('No service worker'))
+                    : Promise.resolve({ connected: false })
+            );
+            chromeMock.permissions.contains.mockResolvedValue(true);
+
+            // Test
+            const result = startAuthorization('https://login.salesforce.com', null, null);
+
+            // Asserts
+            await expect(result).rejects.toThrow(NO_SIGN_IN_ROUTE);
+            expect(chromeMock.tabs.create).not.toHaveBeenCalled();
+        });
+
+        it('does not check the token endpoint when site access is declined', async () => {
+            // Setup
+            chromeMock.runtime.sendMessage.mockResolvedValue({ connected: false });
+            chromeMock.permissions.request.mockResolvedValue(false);
+
+            // Test
+            const result = startAuthorization('https://login.salesforce.com', null, null);
+
+            // Asserts
+            await expect(result).rejects.toThrow(NO_SIGN_IN_ROUTE);
+            expect(chromeMock.runtime.sendMessage).not.toHaveBeenCalledWith(
+                expect.objectContaining({ type: 'checkTokenEndpoint' })
+            );
+        });
 
         it('stores no verifier in the implicit flow', async () => {
             chromeMock.runtime.sendMessage.mockResolvedValue({ connected: false });
@@ -426,6 +492,28 @@ describe('startAuthorization', () => {
                 connectionId: 'c1',
                 sessionType: 'Legacy',
             });
+            expect(vi.mocked(buildOAuthUrl).mock.calls[0][4]).toBe(false);
+            expect(chromeMock.tabs.create).toHaveBeenCalledTimes(1);
+        });
+
+        it('offers a Legacy sign-in when Chrome blocks granted site access', async () => {
+            // Setup: a 2.5.7 user re-authorizing under an admin policy that blocks Salesforce
+            mockServiceWorker({ connected: false, reachable: false });
+            chromeMock.permissions.contains.mockResolvedValue(true);
+            confirmMock.mockReturnValue(true);
+
+            // Test
+            const started = await startAuthorizationWithLegacyOffer(
+                'https://login.salesforce.com',
+                null,
+                'c1',
+                'DPoP'
+            );
+
+            // Asserts
+            expect(started).toBe(true);
+            expect(confirmMock).toHaveBeenCalledWith(LEGACY_SIGN_IN_OFFER);
+            expect(vi.mocked(setPendingAuth).mock.calls[0][0].sessionType).toBe('Legacy');
             expect(vi.mocked(buildOAuthUrl).mock.calls[0][4]).toBe(false);
             expect(chromeMock.tabs.create).toHaveBeenCalledTimes(1);
         });

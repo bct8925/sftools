@@ -68,8 +68,10 @@ Based on the commits, write release notes for a **customer audience**. Rules:
 
 ## Step 6: Create the GitHub release
 
-Use `gh release create --draft` to create the release as a draft:
-- Tag: `<version>` (GitHub creates the tag when the draft is published)
+First run `git log -1 --format=%H` on its own and note the full commit SHA it prints. This is the commit the notes and `sftools.zip` come from.
+
+Use `gh release create --draft --target <sha>` with that SHA typed out literally (not a `$(...)` substitution, which the headless run's permissions may refuse) to create the release as a draft, pinned to the commit these notes describe:
+- Tag: `<version>` (GitHub creates the tag at `--target` when the draft is published, not wherever `main` points by then)
 - Title: `<version>`
 - Body: the release notes from Step 5
 - Attach `sftools.zip` as a release asset (if it exists)

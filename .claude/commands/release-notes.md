@@ -1,11 +1,11 @@
 ---
-description: Generate release notes and create a GitHub release for the current version
+description: Generate release notes and create a draft GitHub release for the current version
 allowed-tools: Bash(jq:*), Bash(gh release view:*), Bash(gh release list:*), Bash(gh release create:*), Bash(git log:*), Bash(git diff:*), Bash(git tag:*), Bash(git merge-base:*), Read
 ---
 
 # Generate Release Notes
 
-Generate customer-facing release notes for the current version and create a GitHub release.
+Generate customer-facing release notes for the current version and create a **draft** GitHub release. Customers read these notes, so a person reads them and publishes the release; this command never publishes.
 
 ## Step 1: Get current version
 
@@ -13,7 +13,7 @@ Read the version from `manifest.json` using `jq -r '.version' manifest.json`. Us
 
 ## Step 2: Check if release already exists
 
-Use `gh release view "<version>"` to check if a release for this version already exists. If it does, stop and report that the release already exists.
+Use `gh release view "<version>"` to check if a release for this version already exists, draft or published. If it does, stop and report that it already exists (for a draft: that it is waiting to be reviewed and published).
 
 ## Step 3: Find the previous release
 
@@ -68,10 +68,12 @@ Based on the commits, write release notes for a **customer audience**. Rules:
 
 ## Step 6: Create the GitHub release
 
-Use `gh release create` to create the release:
-- Tag: `<version>`
+First run `git log -1 --format=%H` on its own and note the full commit SHA it prints. This is the commit the notes and `sftools.zip` come from.
+
+Use `gh release create --draft --target <sha>` with that SHA typed out literally (not a `$(...)` substitution, which the headless run's permissions may refuse) to create the release as a draft, pinned to the commit these notes describe:
+- Tag: `<version>` (GitHub creates the tag at `--target` when the draft is published, not wherever `main` points by then)
 - Title: `<version>`
 - Body: the release notes from Step 5
 - Attach `sftools.zip` as a release asset (if it exists)
 
-Report the release URL when done.
+Never create it without `--draft`. Report the draft's URL and say it needs a review and **Publish release** on GitHub before customers see it.

@@ -11,7 +11,7 @@ const instanceUrl = process.env.FAKE_SF_INSTANCE_URL || 'http://127.0.0.1:9';
 const log = process.env.FAKE_SF_LOG;
 if (log) appendFileSync(log, JSON.stringify(args) + '\n');
 
-export const ORGS = [
+const ORGS = [
     { username: 'admin@sftools.test', alias: 'dev', isDefaultUsername: true },
     { username: 'qa@sftools.test', alias: 'qa' },
 ];

@@ -10,8 +10,10 @@
 | **Unit Tests** | Vitest with jsdom, Chrome API mocks, TypeScript |
 | **Integration Tests** | Vitest with real Salesforce API calls |
 | **Frontend Tests** | Vitest with Playwright, headless browser, mocked APIs |
+| **Extension Tests** | Vitest with Playwright, the built extension loaded into Chromium (real service worker and `chrome.*`), Salesforce mocked at the network layer |
+| **VS Code Tests** | Mocha in a real VS Code extension host (`@vscode/test-electron`), fake `sf` CLI and fake Salesforce server |
 
-All tests use Vitest and are visible in VSCode's Testing panel.
+All suites except the VS Code extension-host tests (mocha inside VS Code) use Vitest and are visible in VSCode's Testing panel.
 
 ## Quick Commands
 
@@ -30,6 +32,16 @@ npm run test:integration -- query        # Match pattern
 npm run test:frontend                    # Run all (headless)
 npm run test:frontend -- -t "Query"      # Filter by test name
 npm run test:frontend:watch              # Watch mode
+
+# Extension tests (real unpacked extension in headless Chromium)
+npm run test:extension                   # Build, then run all
+npm run test:extension:only              # Run against the existing dist/ build
+SFTOOLS_HEADED=1 npm run test:extension:only   # Watch it in a visible window
+
+# VS Code extension-host tests (real VS Code)
+npm run test:vscode                      # Build the VS Code extension, then run all
+npm --prefix vscode run test:run         # Run against the existing build
+VSCODE_TEST_GREP="side bar" npm run test:vscode   # Filter by test title
 ```
 
 ## Directory Structure
@@ -77,8 +89,15 @@ tests/
 │   ├── helpers/
 │   │   └── monaco-helpers.ts
 │   └── services/
+│       ├── extension-loader.ts   # loadExtension() for the extension suite
 │       ├── headless-loader.ts
 │       └── salesforce-client.ts
+│
+├── extension/                # Real extension in Chromium (npm run test:extension)
+│   ├── global-setup.ts       # Fails fast when dist/ isn't built
+│   ├── setup.ts              # Loads the extension per file, fresh page per test
+│   ├── test-utils.ts         # openApp, openRecord, setupMocks, page objects
+│   └── specs/                # app-shell, query, record, rest-api, settings
 │
 └── shared/                   # Shared mock infrastructure
     └── mocks/
@@ -347,6 +366,100 @@ npm run test:frontend -- -t "Q-F-001"
 npm run test:frontend:watch
 ```
 
+## Extension Tests (real Chrome extension)
+
+`npm run test:extension` builds the extension, then loads the unpacked build (project root, whose
+`manifest.json` points into `dist/`) into Playwright's Chromium with
+`tests/browser/services/extension-loader.ts`. Tests open the real `chrome-extension://<id>/dist/pages/...`
+pages, with the real background service worker and real `chrome.storage` / `chrome.runtime`. Nothing
+in Chrome is mocked; Salesforce is faked at the network layer with `MockRouter` on the browser context,
+which also intercepts requests made by the service worker.
+
+```
+vitest.config.extension.ts
+    ├── global-setup.ts      # Checks dist/ exists
+    └── setup.ts
+        ├── beforeAll: loadExtension() (one Chromium per test file), seed a Bearer
+        │              connection into chrome.storage.local via the service worker
+        ├── beforeEach: catch-all salesforce.com route (nothing leaves the browser), new page
+        └── afterEach: close page, unrouteAll
+```
+
+**Headless:** the loader uses Chromium's *new* headless mode (`channel: 'chromium'`, `headless: true`),
+which is the full browser without a window and loads extensions. Plain `headless: true` would use
+`chromium-headless-shell`, which can't load extensions. No X server is needed, so the suite runs as is
+in containers and CI. Set `SFTOOLS_HEADED=1` to watch it in a window (needs a display).
+
+**Needs:** `npm run build` output in `dist/`, and Playwright's Chromium (`npx playwright install chromium`;
+the full `chromium` build, not only the headless shell).
+
+```typescript
+// tests/extension/specs/my-feature.test.ts
+import { describe, it, beforeEach, expect } from 'vitest';
+import { getExtensionContext, createPageObjects, setupMocks, openApp, MockRouter } from '../test-utils';
+
+describe('X-E-xxx: My feature in the real extension', () => {
+    beforeEach(async () => {
+        const router = new MockRouter();
+        router.onQuery(/\/query/, [{ Id: '001xxx', Name: 'Test Account' }]);
+        await setupMocks(router);
+    });
+
+    it('works', async () => {
+        const { page, serviceWorker } = getExtensionContext();
+        const { queryTab } = createPageObjects(page); // page objects from tests/browser/pages
+        await openApp();
+        await queryTab.navigateTo();
+        // serviceWorker.evaluate(() => chrome.storage.local.get(...)) reads real extension state
+    });
+});
+```
+
+Don't import `tests/browser/test-utils` here: it registers the frontend suite's hooks.
+
+## VS Code Tests (real VS Code)
+
+`npm run test:vscode` builds the VS Code extension (`vscode/`), bundles the tests, downloads VS Code
+and runs mocha inside its extension host:
+
+```
+vscode/test/
+├── run-tests.mjs            # Entry: xvfb-run wrapper, fixtures, @vscode/test-electron runTests()
+├── build-tests.mjs          # esbuild: suite/*.ts -> vscode/out/test/suite/*.js
+├── suite/
+│   ├── index.ts             # Mocha runner loaded by VS Code
+│   └── extension.test.ts    # VS-E-xxx smoke tests
+└── fixtures/
+    ├── fake-sf.mjs          # Fake sf CLI (canned --json), logs calls to $FAKE_SF_LOG
+    └── fake-salesforce.mjs  # Local HTTP server the fake orgs point at; GET /__requests
+```
+
+`run-tests.mjs` creates a temporary workspace whose `.vscode/settings.json` sets `sftools.sfPath` to
+`fake-sf.mjs`, so no real org or `sf` login is needed. The fake CLI reports two orgs (`dev`, the default,
+and `qa`) whose instance URL is the local fake Salesforce server, and returns `fake-token-<alias>`
+tokens. Tests read `$FAKE_SF_LOG` and `GET <instance>/__requests` to check what the extension did.
+VS Code runs with `--disable-extensions` and a throwaway user-data dir, with updates, telemetry and AI
+features turned off.
+
+**Why `@vscode/test-electron`:** the run needs custom setup before VS Code starts (fake server, generated
+workspace settings, env for the fake CLI, xvfb wrapping), which is a few lines around `runTests()`.
+`@vscode/test-cli` is a config-file wrapper over the same package and would add a layer without removing
+any of that setup.
+
+**Needs:**
+- `npm --prefix vscode install` and `npm --prefix sftools-proxy install` (the host bundle includes the
+  proxy's streaming code and its packages).
+- Network access to `update.code.visualstudio.com` (and its download CDN) on the first run. VS Code is
+  cached in `vscode/.vscode-test/` (gitignored); pin a version with `VSCODE_TEST_VERSION=1.95.0`.
+- On Linux without `$DISPLAY`: `xvfb-run` (package `xvfb`). The script re-runs itself under
+  `xvfb-run -a` automatically. Electron's usual libraries (GTK 3, NSS, libasound, libgbm) must be
+  installed.
+- VS Code is started with `--disable-dev-shm-usage --no-sandbox --disable-gpu`; containers often have a
+  64 MB `/dev/shm`, which otherwise crashes the renderer.
+
+VS Code's own log output (dbus errors, "Failed to fetch" from the marketplace query) is noise; the mocha
+`✔`/`passing` lines are the result.
+
 ## Mock Infrastructure
 
 ### Shared Mocks
@@ -422,6 +535,10 @@ npm run test:frontend:watch
 | Frontend test timeout | Check MockRouter patterns |
 | Mock not matching | Check URL pattern in MockRouter |
 | Vite server port conflict | Set `VITE_PORT=5175` env var |
+| Extension suite: "Extension build not found" | Run `npm run build` (or `npm run test:extension`) |
+| Extension suite: CORS modal in the app | A Salesforce call wasn't mocked; the default route returns an empty result |
+| VS Code suite: renderer crashed (code 5) | Small `/dev/shm`; keep `--disable-dev-shm-usage` in `run-tests.mjs` |
+| VS Code suite: `Could not resolve "faye"` | `npm --prefix sftools-proxy install` |
 
 ## Adding New Tests
 

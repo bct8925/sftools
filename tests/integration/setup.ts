@@ -2,25 +2,73 @@
  * Integration Test Setup
  *
  * Provides Salesforce API client for integration tests that make real API calls.
- * Uses credentials from .env.test file.
+ * Uses credentials from .env.test (see global-setup.ts, which checks and refreshes them first).
+ *
+ * - Every request goes through `salesforce.fetch()`, which adds the bearer token and, on a 401,
+ *   gets a fresh token through `sf` (SF_TEST_ORG) and retries once. Without SF_TEST_ORG it fails
+ *   with a message that says what to run.
+ * - `uniqueName()` embeds a per-file RUN_TAG; afterAll deletes any Account/Contact carrying it, so
+ *   records leaked by a failing test (or created by anonymous Apex) are still cleaned up.
  */
 
+import { afterAll } from 'vitest';
 import { config } from 'dotenv';
+import { getOrgAuth } from '../../scripts/lib/sf-org-auth.js';
+import { API_VERSION, tokenHelp } from './token-help.js';
 
-// Load environment variables from .env.test
-config({ path: '.env.test' });
+// Load environment variables from .env.test (values set by global-setup win)
+config({ path: '.env.test', quiet: true });
 
-const API_VERSION = '62.0';
-
-// Validate required environment variables
-const accessToken = process.env.SF_ACCESS_TOKEN;
+const orgAlias = process.env.SF_TEST_ORG;
+let accessToken = process.env.SF_ACCESS_TOKEN;
 const instanceUrl = process.env.SF_INSTANCE_URL?.replace(/\/$/, '');
 
 if (!accessToken || !instanceUrl) {
     throw new Error(
-        'Missing required environment variables: SF_ACCESS_TOKEN and SF_INSTANCE_URL\n' +
-            'Create a .env.test file with your Salesforce credentials.'
+        `Missing required environment variables: SF_ACCESS_TOKEN and SF_INSTANCE_URL\n${tokenHelp(orgAlias)}`
     );
+}
+
+/** Marks every name from uniqueName() in this test file, for the afterAll sweep. */
+export const RUN_TAG = `sft${Date.now().toString(36)}${Math.random().toString(36).substring(2, 6)}`;
+
+let refreshed = false;
+
+/** Get a fresh access token through the Salesforce CLI (once per file). */
+function refreshAccessToken(): boolean {
+    if (!orgAlias || refreshed) return false;
+    refreshed = true;
+    const auth = getOrgAuth(orgAlias);
+    if (auth.instanceUrl !== instanceUrl) {
+        throw new Error(
+            `SF_TEST_ORG (${orgAlias}) points at ${auth.instanceUrl}, not SF_INSTANCE_URL (${instanceUrl}).\n${tokenHelp(orgAlias)}`
+        );
+    }
+    accessToken = auth.accessToken;
+    salesforce.accessToken = auth.accessToken;
+    return true;
+}
+
+/** fetch() with the current bearer token; refreshes the token once on 401. */
+async function authFetch(url: string, init: RequestInit = {}): Promise<Response> {
+    const send = (): Promise<Response> =>
+        fetch(url, {
+            ...init,
+            headers: {
+                ...(init.headers as Record<string, string>),
+                Authorization: `Bearer ${accessToken}`,
+            },
+        });
+    let response = await send();
+    if (response.status === 401) {
+        if (refreshAccessToken()) {
+            response = await send();
+        }
+        if (response.status === 401) {
+            throw new Error(`Salesforce rejected the access token (401).\n${tokenHelp(orgAlias)}`);
+        }
+    }
+    return response;
 }
 
 interface RestResponse {
@@ -43,6 +91,9 @@ export const salesforce = {
     accessToken,
     instanceUrl,
 
+    /** fetch() against the org with the current token (refreshed on 401). */
+    fetch: authFetch,
+
     /**
      * Make a REST API request
      */
@@ -56,7 +107,6 @@ export const salesforce = {
         const options: RequestInit = {
             method,
             headers: {
-                Authorization: `Bearer ${accessToken}`,
                 'Content-Type': 'application/json',
             },
         };
@@ -65,7 +115,7 @@ export const salesforce = {
             options.body = JSON.stringify(body);
         }
 
-        const response = await fetch(url, options);
+        const response = await authFetch(url, options);
 
         if (!response.ok) {
             let errorMessage: string;
@@ -100,7 +150,6 @@ export const salesforce = {
         const options: RequestInit = {
             method,
             headers: {
-                Authorization: `Bearer ${accessToken}`,
                 'Content-Type': 'application/json',
             },
         };
@@ -109,7 +158,7 @@ export const salesforce = {
             options.body = JSON.stringify(body);
         }
 
-        const response = await fetch(url, options);
+        const response = await authFetch(url, options);
 
         if (!response.ok) {
             let errorMessage: string;
@@ -254,7 +303,6 @@ export const salesforce = {
         const options: RequestInit = {
             method,
             headers: {
-                Authorization: `Bearer ${accessToken}`,
                 'Content-Type': 'application/json',
                 Accept: 'application/json',
             },
@@ -264,7 +312,7 @@ export const salesforce = {
             options.body = typeof body === 'string' ? body : JSON.stringify(body);
         }
 
-        const response = await fetch(url, options);
+        const response = await authFetch(url, options);
 
         return {
             status: response.status,
@@ -291,7 +339,8 @@ export class TestDataManager {
     /**
      * Track a created record for cleanup
      */
-    track(objectType: string, recordId: string): void {
+    track(objectType: string, recordId: string | undefined | null): void {
+        if (!recordId) return;
         this.createdRecords.push({ objectType, recordId });
     }
 
@@ -313,7 +362,10 @@ export class TestDataManager {
             try {
                 await salesforce.deleteRecord(objectType, recordId);
             } catch (e) {
-                // Ignore errors - record may already be deleted
+                // Already deleted (e.g. by the test itself) is fine
+                if (/ENTITY_IS_DELETED|NOT_FOUND|entity is deleted/i.test((e as Error).message)) {
+                    continue;
+                }
                 console.warn(
                     `Warning: Failed to delete ${objectType}/${recordId}: ${(e as Error).message}`
                 );
@@ -326,9 +378,46 @@ export class TestDataManager {
 /**
  * Helper to generate unique test names
  */
+let nameCounter = 0;
 export function uniqueName(prefix = 'IntTest'): string {
-    return `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
+    nameCounter += 1;
+    return `${prefix}_${RUN_TAG}_${nameCounter}${Math.random().toString(36).substring(2, 6)}`;
 }
+
+/**
+ * Safety net: delete every Account/Contact whose name carries this file's RUN_TAG. Catches records
+ * a failing test never tracked (e.g. inserted by anonymous Apex before an assertion failed).
+ */
+async function sweepTaggedRecords(): Promise<void> {
+    const sweeps: [string, string][] = [
+        [
+            'Contact',
+            `SELECT Id FROM Contact WHERE LastName LIKE '%${RUN_TAG}%' OR FirstName LIKE '%${RUN_TAG}%'`,
+        ],
+        ['Account', `SELECT Id FROM Account WHERE Name LIKE '%${RUN_TAG}%'`],
+    ];
+    for (const [objectType, soql] of sweeps) {
+        try {
+            const records = await salesforce.query<{ Id: string }>(soql);
+            for (let i = 0; i < records.length; i += 200) {
+                const ids = records.slice(i, i + 200).map(r => r.Id);
+                await salesforce.request(
+                    'DELETE',
+                    `/composite/sobjects?allOrNone=false&ids=${ids.join(',')}`
+                );
+            }
+            if (records.length > 0) {
+                console.warn(
+                    `[integration] Swept ${records.length} leftover ${objectType} record(s)`
+                );
+            }
+        } catch (e) {
+            console.warn(`Warning: ${objectType} sweep failed: ${(e as Error).message}`);
+        }
+    }
+}
+
+afterAll(sweepTaggedRecords, 60000);
 
 interface WaitForOptions {
     timeout?: number;

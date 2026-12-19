@@ -36,10 +36,9 @@ interface BulkQueryJob {
 async function createBulkQueryJob(soql: string): Promise<BulkQueryJob> {
     const url = `${salesforce.instanceUrl}/services/data/v${API_VERSION}/jobs/query`;
 
-    const response = await fetch(url, {
+    const response = await salesforce.fetch(url, {
         method: 'POST',
         headers: {
-            Authorization: `Bearer ${salesforce.accessToken}`,
             'Content-Type': 'application/json',
         },
         body: JSON.stringify({
@@ -64,10 +63,8 @@ async function createBulkQueryJob(soql: string): Promise<BulkQueryJob> {
 async function getBulkQueryJobStatus(jobId: string): Promise<BulkQueryJob> {
     const url = `${salesforce.instanceUrl}/services/data/v${API_VERSION}/jobs/query/${jobId}`;
 
-    const response = await fetch(url, {
-        headers: {
-            Authorization: `Bearer ${salesforce.accessToken}`,
-        },
+    const response = await salesforce.fetch(url, {
+        headers: {},
     });
 
     if (!response.ok) {
@@ -84,9 +81,8 @@ async function getBulkQueryJobStatus(jobId: string): Promise<BulkQueryJob> {
 async function getBulkQueryResults(jobId: string): Promise<string> {
     const url = `${salesforce.instanceUrl}/services/data/v${API_VERSION}/jobs/query/${jobId}/results`;
 
-    const response = await fetch(url, {
+    const response = await salesforce.fetch(url, {
         headers: {
-            Authorization: `Bearer ${salesforce.accessToken}`,
             Accept: 'text/csv',
         },
     });
@@ -105,10 +101,9 @@ async function getBulkQueryResults(jobId: string): Promise<string> {
 async function abortBulkQueryJob(jobId: string): Promise<void> {
     const url = `${salesforce.instanceUrl}/services/data/v${API_VERSION}/jobs/query/${jobId}`;
 
-    const response = await fetch(url, {
+    const response = await salesforce.fetch(url, {
         method: 'PATCH',
         headers: {
-            Authorization: `Bearer ${salesforce.accessToken}`,
             'Content-Type': 'application/json',
         },
         body: JSON.stringify({ state: 'Aborted' }),
@@ -322,9 +317,8 @@ describe('Bulk Query API v2 Integration', () => {
             await waitForJobCompletion(job.id);
 
             const url = `${salesforce.instanceUrl}/services/data/v${API_VERSION}/jobs/query/${job.id}/results?maxRecords=2000`;
-            const response = await fetch(url, {
+            const response = await salesforce.fetch(url, {
                 headers: {
-                    Authorization: `Bearer ${salesforce.accessToken}`,
                     Accept: 'text/csv',
                 },
             });

@@ -98,6 +98,7 @@ export class UtilsTabPage extends BasePage {
                     indicator.classList.contains('status-error')
                 );
             },
+            undefined,
             { timeout: 10000 }
         );
     }
@@ -199,6 +200,7 @@ export class UtilsTabPage extends BasePage {
                     indicator.classList.contains('status-error')
                 );
             },
+            undefined,
             { timeout: 10000 }
         );
     }
@@ -230,6 +232,7 @@ export class UtilsTabPage extends BasePage {
                     indicator.classList.contains('status-error')
                 );
             },
+            undefined,
             { timeout: 30000 } // Longer timeout for bulk delete
         );
     }
@@ -253,6 +256,7 @@ export class UtilsTabPage extends BasePage {
                     indicator.classList.contains('status-error')
                 );
             },
+            undefined,
             { timeout: 30000 } // Longer timeout for bulk delete
         );
     }
@@ -352,6 +356,7 @@ export class UtilsTabPage extends BasePage {
                     indicator.classList.contains('status-error')
                 );
             },
+            undefined,
             { timeout: 30000 } // Longer timeout for bulk delete
         );
     }

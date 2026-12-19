@@ -82,6 +82,7 @@ export class ApexTabPage extends BasePage {
                 );
                 return toast !== null;
             },
+            undefined,
             { timeout: 60000 } // Apex execution can take longer
         );
 
@@ -102,6 +103,7 @@ export class ApexTabPage extends BasePage {
                 );
                 return toast !== null;
             },
+            undefined,
             { timeout: 60000 }
         );
 

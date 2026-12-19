@@ -82,6 +82,7 @@ export class QueryTabPage extends BasePage {
                 );
                 return result !== null;
             },
+            undefined,
             { timeout: 30000 }
         );
     }
@@ -101,6 +102,7 @@ export class QueryTabPage extends BasePage {
                 );
                 return result !== null;
             },
+            undefined,
             { timeout: 30000 }
         );
     }
@@ -405,6 +407,7 @@ export class QueryTabPage extends BasePage {
                 const btn = document.querySelector('[data-testid="query-save-btn"]');
                 return btn && !(btn as HTMLButtonElement).disabled;
             },
+            undefined,
             { timeout: 5000 }
         );
 
@@ -430,6 +433,7 @@ export class QueryTabPage extends BasePage {
                 );
                 return result !== null;
             },
+            undefined,
             { timeout: 15000 }
         );
     }
@@ -444,6 +448,7 @@ export class QueryTabPage extends BasePage {
                 const btn = document.querySelector('[data-testid="query-clear-btn"]');
                 return btn && !(btn as HTMLButtonElement).disabled;
             },
+            undefined,
             { timeout: 5000 }
         );
 
@@ -509,6 +514,7 @@ export class QueryTabPage extends BasePage {
                 const errorToast = document.querySelector('[role="alert"][data-type="error"]');
                 return errorToast !== null;
             },
+            undefined,
             { timeout: 120000 } // 2 min timeout for bulk jobs
         );
     }
@@ -752,6 +758,7 @@ export class QueryTabPage extends BasePage {
                 );
                 return toast !== null;
             },
+            undefined,
             { timeout: 30000 }
         );
     }

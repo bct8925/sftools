@@ -21,6 +21,8 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { salesforce, uniqueName } from './setup.js';
 
 const API_VERSION = '62.0';
+const SKIP_REASON =
+    'SFToolsTestEvent__e not deployed. Run: sf project deploy start -d test-metadata -o <alias>';
 
 interface PublishEventResult {
     success: boolean;
@@ -37,10 +39,9 @@ async function publishPlatformEvent(
 ): Promise<PublishEventResult> {
     const url = `${salesforce.instanceUrl}/services/data/v${API_VERSION}/sobjects/${eventType}`;
 
-    const response = await fetch(url, {
+    const response = await salesforce.fetch(url, {
         method: 'POST',
         headers: {
-            Authorization: `Bearer ${salesforce.accessToken}`,
             'Content-Type': 'application/json',
         },
         body: JSON.stringify(payload),
@@ -169,18 +170,13 @@ describe('Events Tab Integration', () => {
         beforeAll(async () => {
             hasTestEvent = await testEventExists();
             if (!hasTestEvent) {
-                console.log(
-                    'SKIP: SFToolsTestEvent__e not deployed. Run: sf project deploy start -d test-metadata'
-                );
+                console.log(`SKIP: ${SKIP_REASON}`);
             }
         });
 
         describe('E-I-013: Publish event successfully', () => {
-            it('publishes event and returns success', async () => {
-                if (!hasTestEvent) {
-                    console.log('Skipping: SFToolsTestEvent__e not deployed');
-                    return;
-                }
+            it('publishes event and returns success', async ({ skip }) => {
+                if (!hasTestEvent) skip(SKIP_REASON);
 
                 const testId = uniqueName('E_I_013');
                 const result = await publishPlatformEvent('SFToolsTestEvent__e', {
@@ -194,11 +190,8 @@ describe('Events Tab Integration', () => {
         });
 
         describe('E-I-014: Returns valid event record ID', () => {
-            it('returns event ID in correct format', async () => {
-                if (!hasTestEvent) {
-                    console.log('Skipping: SFToolsTestEvent__e not deployed');
-                    return;
-                }
+            it('returns event ID in correct format', async ({ skip }) => {
+                if (!hasTestEvent) skip(SKIP_REASON);
 
                 const testId = uniqueName('E_I_014');
                 const result = await publishPlatformEvent('SFToolsTestEvent__e', {
@@ -230,11 +223,8 @@ describe('Events Tab Integration', () => {
         });
 
         describe('E-I-016: Handle invalid field values error', () => {
-            it('returns error for invalid field name', async () => {
-                if (!hasTestEvent) {
-                    console.log('Skipping: SFToolsTestEvent__e not deployed');
-                    return;
-                }
+            it('returns error for invalid field name', async ({ skip }) => {
+                if (!hasTestEvent) skip(SKIP_REASON);
 
                 const result = await publishPlatformEvent('SFToolsTestEvent__e', {
                     NonExistentField__c: 'value',

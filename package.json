@@ -62,6 +62,8 @@
         "fix": "npm run lint:fix && npm run format",
         "check": "npm run typecheck && npm run typecheck:vscode && npm run lint && npm run format:check",
         "validate": "npm run lint:fix && npm run format && npm run typecheck && npm run lint && npm run format:check",
-        "screenshots": "npx tsx scripts/take-screenshots.ts"
+        "screenshots": "npx tsx scripts/take-screenshots.ts",
+        "test:extension": "npm run build && vitest run --config vitest.config.extension.ts",
+        "test:extension:only": "vitest run --config vitest.config.extension.ts"
     }
 }

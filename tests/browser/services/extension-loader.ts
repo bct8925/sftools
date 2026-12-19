@@ -8,19 +8,34 @@ interface ExtensionLoadResult {
     serviceWorker: Worker;
 }
 
-/**
- * Load the Chrome extension in a Playwright browser context
- * Note: Chrome extensions require headed mode (headless: false)
- */
-export async function loadExtension(): Promise<ExtensionLoadResult> {
-    // Extension root is the project root (where manifest.json lives)
-    // dist/ contains the built files but manifest.json is at root level
-    const extensionPath = path.resolve(process.cwd());
+export interface LoadExtensionOptions {
+    /** Directory holding manifest.json (default: the project root) */
+    extensionPath?: string;
+    /**
+     * Run headless (default: true unless SFTOOLS_HEADED=1).
+     * Headless uses Chromium's new headless mode, which loads extensions;
+     * the old headless shell does not.
+     */
+    headless?: boolean;
+}
 
-    // Launch Chrome with extension loaded
-    // Chrome extensions require headed mode - headless doesn't support extensions
+/**
+ * Load the unpacked Chrome extension in a Playwright Chromium persistent context.
+ *
+ * Requires a build in dist/ (manifest.json at the project root points into dist/).
+ */
+export async function loadExtension(
+    options: LoadExtensionOptions = {}
+): Promise<ExtensionLoadResult> {
+    const extensionPath = options.extensionPath ?? path.resolve(process.cwd());
+    const headless = options.headless ?? process.env.SFTOOLS_HEADED !== '1';
+
+    // channel 'chromium' selects the full Chromium build, whose headless mode is
+    // the "new" headless (a real browser without a window) and supports extensions.
+    // Without it, headless: true would use chromium-headless-shell, which can't load them.
     const context = await chromium.launchPersistentContext('', {
-        headless: false,
+        channel: 'chromium',
+        headless,
         args: [
             `--disable-extensions-except=${extensionPath}`,
             `--load-extension=${extensionPath}`,
@@ -46,7 +61,7 @@ export async function loadExtension(): Promise<ExtensionLoadResult> {
     // Wait for service worker to be ready and extract extension ID
     let [background] = context.serviceWorkers();
     if (!background) {
-        background = await context.waitForEvent('serviceworker');
+        background = await context.waitForEvent('serviceworker', { timeout: 15000 });
     }
 
     // Extension ID is in the service worker URL: chrome-extension://<id>/...
@@ -77,25 +92,14 @@ export async function injectConnectionViaServiceWorker(
 
     // Inject the connection via service worker (no page needed)
     await serviceWorker.evaluate(async conn => {
-        await new Promise<void>(resolve => {
-            chrome.storage.local.set({ connections: [conn] }, () => resolve());
-        });
+        await chrome.storage.local.set({ connections: [conn] });
     }, connection);
 }
 
 /**
- * Navigate to extension app and wait for connection to be active
+ * Navigate to extension app and wait for the home screen to render
  */
 export async function navigateToApp(page: Page, extensionId: string): Promise<void> {
     await page.goto(`chrome-extension://${extensionId}/dist/pages/app/app.html`);
-    await page.waitForLoadState('networkidle');
-
-    // Wait for the connection to be active in the UI
-    await page.waitForFunction(
-        () => {
-            const display = document.querySelector('.current-connection-display');
-            return display && display.textContent && display.textContent.trim().length > 0;
-        },
-        { timeout: 10000 }
-    );
+    await page.waitForSelector('[data-testid="home-screen"]', { timeout: 10000 });
 }

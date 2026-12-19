@@ -61,13 +61,7 @@ export function getOrgAuth(alias) {
     }
     let { accessToken } = display;
     if (isRedacted(accessToken)) {
-        accessToken = sfJson([
-            'org',
-            'auth',
-            'show-access-token',
-            '--target-org',
-            alias,
-        ]).accessToken;
+        ({ accessToken } = sfJson(['org', 'auth', 'show-access-token', '--target-org', alias]));
     }
     if (isRedacted(accessToken) || !display.instanceUrl) {
         throw new Error(`sf did not return an access token and instance URL for "${alias}"`);

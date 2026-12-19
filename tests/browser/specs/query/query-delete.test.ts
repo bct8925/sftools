@@ -140,6 +140,7 @@ describe('Q-F-036-039: Query Delete Records', () => {
                 );
                 return result !== null;
             },
+            undefined,
             { timeout: 15000 }
         );
 

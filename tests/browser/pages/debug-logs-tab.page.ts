@@ -69,6 +69,7 @@ export class DebugLogsTabPage extends BasePage {
                 const btn = document.querySelector('[data-testid="debug-logs-watch-btn"]');
                 return btn?.getAttribute('title') === 'Stop watching';
             },
+            undefined,
             { timeout: 5000 }
         );
     }
@@ -84,6 +85,7 @@ export class DebugLogsTabPage extends BasePage {
                 const btn = document.querySelector('[data-testid="debug-logs-watch-btn"]');
                 return btn?.getAttribute('title') === 'Start watching';
             },
+            undefined,
             { timeout: 5000 }
         );
     }

@@ -85,6 +85,7 @@ export class RestApiTabPage extends BasePage {
                 );
                 return toast !== null;
             },
+            undefined,
             { timeout: 30000 }
         );
     }
@@ -126,6 +127,7 @@ export class RestApiTabPage extends BasePage {
                 );
                 return toast !== null;
             },
+            undefined,
             { timeout: 30000 }
         );
     }

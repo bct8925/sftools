@@ -66,6 +66,7 @@
         "test:extension": "npm run build && vitest run --config vitest.config.extension.ts",
         "test:extension:only": "vitest run --config vitest.config.extension.ts",
         "test:extension:live": "npm run build && SFTOOLS_LIVE=1 vitest run --config vitest.config.extension.ts",
-        "test:vscode": "npm --prefix vscode test"
+        "test:vscode": "npm --prefix vscode test",
+        "test:vscode:live": "npm --prefix vscode run test:live"
     }
 }

@@ -57,13 +57,14 @@
         "test:refresh-token": "node scripts/refresh-test-token.js",
         "lint": "eslint src tests scripts",
         "lint:fix": "eslint src tests scripts --fix",
-        "format": "prettier --write \"src/**/*.{js,ts,tsx,css,html}\" \"tests/**/*.{js,ts}\" \"scripts/**/*.{js,ts}\" \"vscode/src/**/*.ts\"",
-        "format:check": "prettier --check \"src/**/*.{js,ts,tsx,css,html}\" \"tests/**/*.{js,ts}\" \"scripts/**/*.{js,ts}\" \"vscode/src/**/*.ts\"",
+        "format": "prettier --write \"src/**/*.{js,ts,tsx,css,html}\" \"tests/**/*.{js,ts}\" \"scripts/**/*.{js,ts}\" \"vscode/src/**/*.ts\" \"vscode/test/**/*.{ts,mjs}\"",
+        "format:check": "prettier --check \"src/**/*.{js,ts,tsx,css,html}\" \"tests/**/*.{js,ts}\" \"scripts/**/*.{js,ts}\" \"vscode/src/**/*.ts\" \"vscode/test/**/*.{ts,mjs}\"",
         "fix": "npm run lint:fix && npm run format",
         "check": "npm run typecheck && npm run typecheck:vscode && npm run lint && npm run format:check",
         "validate": "npm run lint:fix && npm run format && npm run typecheck && npm run lint && npm run format:check",
         "screenshots": "npx tsx scripts/take-screenshots.ts",
         "test:extension": "npm run build && vitest run --config vitest.config.extension.ts",
-        "test:extension:only": "vitest run --config vitest.config.extension.ts"
+        "test:extension:only": "vitest run --config vitest.config.extension.ts",
+        "test:vscode": "npm --prefix vscode test"
     }
 }

@@ -161,14 +161,19 @@
         "build:webview": "cd .. && npx vite build --config vite.config.vscode.ts",
         "build:host": "node esbuild.mjs",
         "package": "npm run build && vsce package --no-dependencies --allow-missing-repository -o sftools.vsix",
-        "typecheck": "tsc --noEmit -p ."
+        "typecheck": "tsc --noEmit -p .",
+        "test": "npm run build && npm run test:run",
+        "test:run": "node test/build-tests.mjs && node test/run-tests.mjs"
     },
     "devDependencies": {
+        "@types/mocha": "^10.0.10",
         "@types/node": "^22.10.0",
         "@types/vscode": "1.95.0",
+        "@vscode/test-electron": "^4.0.0",
         "@vscode/vsce": "^3.2.0",
         "esbuild": "^0.25.0",
         "jsonc-parser": "^3.3.1",
+        "mocha": "^12.0.3",
         "typescript": "^5.9.3"
     },
     "overrides": {

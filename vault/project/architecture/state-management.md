@@ -90,7 +90,7 @@ const {
 } = useTheme();
 ```
 
-Listens to `window.matchMedia('(prefers-color-scheme: dark)')` for system preference changes.
+Subscribes to `onThemeChange` in `lib/theme.ts`, which owns the storage, system preference and VS Code listeners.
 
 ### ProxyContext — Native Proxy Connection
 

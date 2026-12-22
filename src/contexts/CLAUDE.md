@@ -211,16 +211,14 @@ function ThemeToggle() {
 
 ### System Theme Detection
 
-ThemeContext listens for system preference changes:
+`lib/theme.ts` owns the theme and every listener that can change it (storage, system preference, VS Code). ThemeContext only subscribes to it, so don't add listeners here:
 
 ```typescript
-useEffect(() => {
-  const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-  const handleChange = () => updateEffectiveTheme();
-  mediaQuery.addEventListener('change', handleChange);
-  return () => mediaQuery.removeEventListener('change', handleChange);
-}, []);
+const theme = useSyncExternalStore(onThemeChange, getTheme);
+const effectiveTheme = useSyncExternalStore(onThemeChange, getEffectiveTheme);
 ```
+
+The page entry point must call `initTheme()`; the provider doesn't.
 
 ## ProxyContext
 

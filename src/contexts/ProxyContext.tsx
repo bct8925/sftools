@@ -7,7 +7,7 @@ import {
     useMemo,
     type ReactNode,
 } from 'react';
-import { setProxyConnected } from '../api/fetch';
+import { setProxyConnected, settleProxyStatus } from '../api/fetch';
 import { getPlatform } from '../platform';
 
 interface ProxyContextType {
@@ -97,6 +97,7 @@ export function ProxyProvider({ children }: ProxyProviderProps) {
 
     const checkStatus = useCallback(async () => {
         if (!hasHostRuntime()) {
+            settleProxyStatus(false);
             return;
         }
 
@@ -110,6 +111,8 @@ export function ProxyProvider({ children }: ProxyProviderProps) {
                 type: 'getProxyInfo',
             });
 
+            // Set here, not only in the effect below: a waiting request can run before the re-render
+            settleProxyStatus(response.connected);
             if (response.connected) {
                 dispatch({
                     type: 'CONNECTED',
@@ -122,6 +125,7 @@ export function ProxyProvider({ children }: ProxyProviderProps) {
                 dispatch({ type: 'DISCONNECTED' });
             }
         } catch {
+            settleProxyStatus(false);
             dispatch({ type: 'DISCONNECTED' });
         }
     }, []);

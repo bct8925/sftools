@@ -144,6 +144,10 @@ interface FetchResponse {
 const response = await smartFetch(url, options);
 // Automatically routes to proxy if connected, otherwise extension fetch
 
+// Requests made on page open: wait for the first proxy status lookup (max 2s),
+// otherwise smartFetch routes them before it knows the proxy is connected
+await waitForProxyStatus();
+
 // Force extension fetch (bypasses proxy)
 const response = await extensionFetch(url, options);
 

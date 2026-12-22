@@ -8,6 +8,7 @@ import {
     type ReactNode,
 } from 'react';
 import type { SalesforceConnection } from '../types/salesforce';
+import { waitForProxyStatus } from '../api/fetch';
 import { salesforceRequest } from '../api/salesforce-request';
 import { API_VERSION } from '../api/constants';
 import {
@@ -35,6 +36,18 @@ interface ConnectionContextType {
 }
 
 const ConnectionContext = createContext<ConnectionContextType | null>(null);
+
+/**
+ * Validate the session on page open — triggers reauth modal on 401.
+ * Waits for the proxy status so the request isn't sent by extension fetch,
+ * which can show the CORS modal, while the proxy is connected.
+ */
+async function checkSession(): Promise<void> {
+    await waitForProxyStatus();
+    if (!checkAuth()) return;
+
+    await salesforceRequest(`/services/data/v${API_VERSION}/`).catch(() => {});
+}
 
 /**
  * Choose the connection a new sftools page starts on:
@@ -82,11 +95,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
     useEffect(() => {
         refreshConnections().then(() => {
             setIsLoading(false);
-
-            // Validate session on panel open — triggers reauth modal on 401
-            if (checkAuth()) {
-                salesforceRequest(`/services/data/v${API_VERSION}/`).catch(() => {});
-            }
+            void checkSession();
         });
 
         // Listen for storage changes from other tabs (or the sf CLI org list in VS Code)

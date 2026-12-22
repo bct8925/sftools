@@ -978,5 +978,22 @@ describe('auth', () => {
             const storage = chromeMock._getStorageData();
             expect(storage[`describeCache_${connectionId}`]).toBeUndefined();
         });
+
+        it('removes the saved event channel of that connection only', async () => {
+            chromeMock._setStorageData({
+                connections: [
+                    createMockConnection({ id: 'conn-1' }),
+                    createMockConnection({ id: 'conn-2' }),
+                ],
+                'eventChannel_conn-1': '/event/A__e',
+                'eventChannel_conn-2': '/event/B__e',
+            });
+
+            await removeConnection('conn-1');
+
+            const storage = chromeMock._getStorageData();
+            expect(storage['eventChannel_conn-1']).toBeUndefined();
+            expect(storage['eventChannel_conn-2']).toBe('/event/B__e');
+        });
     });
 });

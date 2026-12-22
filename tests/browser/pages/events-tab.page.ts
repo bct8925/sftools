@@ -131,6 +131,13 @@ export class EventsTabPage extends BasePage {
     }
 
     /**
+     * Get the selected channel ('' when none is selected)
+     */
+    async getSelectedChannel(): Promise<string> {
+        return await this.channelSelect.inputValue();
+    }
+
+    /**
      * Select a replay option (LATEST, EARLIEST, CUSTOM)
      */
     async selectReplayOption(option: string): Promise<void> {

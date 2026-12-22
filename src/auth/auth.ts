@@ -4,6 +4,7 @@
 import type { SalesforceConnection, SessionType, TokenType } from '../types/salesforce';
 import { debugInfo } from '../lib/debug';
 import { isExpired } from '../lib/date-utils';
+import { getEventChannelKey } from '../lib/event-channel-storage';
 import { getPlatform, storage } from '../platform';
 
 // --- Types ---
@@ -228,15 +229,15 @@ export async function updateConnection(
 
 /**
  * Remove a connection from storage
- * Also cleans up the connection's describe cache
+ * Also cleans up the connection's describe cache and saved event channel
  */
 export async function removeConnection(connectionId: string): Promise<void> {
     const connections = await loadConnections();
     const filtered = connections.filter(c => c.id !== connectionId);
     await saveConnections(filtered);
 
-    // Clean up the connection's describe cache
-    await storage.remove(`describeCache_${connectionId}`);
+    // Clean up the connection's own keys
+    await storage.remove([`describeCache_${connectionId}`, getEventChannelKey(connectionId)]);
 }
 
 /**

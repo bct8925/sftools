@@ -10,6 +10,8 @@ import { ButtonIcon } from '../button-icon/ButtonIcon';
 import { Modal } from '../modal/Modal';
 import { EventsSettingsModal } from './EventsSettingsModal';
 import { useStreamSubscription } from './useStreamSubscription';
+import { buildChannelOptions } from '../../lib/events-utils';
+import { getSavedEventChannel, saveEventChannel } from '../../lib/event-channel-storage';
 import { DPOP_STREAMING_UNSUPPORTED, supportsStreaming } from '../../lib/streaming-support';
 import styles from './EventsTab.module.css';
 
@@ -29,6 +31,22 @@ interface StreamEvent {
     payload: unknown;
     isSystemMessage?: boolean;
 }
+
+const NO_CHANNELS: StreamingChannels = {
+    platformEvents: [],
+    standardEvents: [],
+    pushTopics: [],
+    systemTopics: [],
+};
+
+// Whether the channel is one the selector offers
+const hasChannel = (channels: StreamingChannels, channel: string): boolean =>
+    buildChannelOptions(
+        channels.platformEvents,
+        channels.standardEvents,
+        channels.pushTopics,
+        channels.systemTopics
+    ).some(group => group.options.some(option => option.value === channel));
 
 // Generate unique event ID
 const generateEventId = (): string => {
@@ -90,6 +108,7 @@ export function EventsTab() {
     const { isAuthenticated, activeConnection } = useConnection();
     const { isConnected: isProxyConnected } = useProxy();
     const isStreamingSupported = supportsStreaming(activeConnection);
+    const connectionId = activeConnection?.id;
 
     const streamEditorRef = useRef<CodeEditorRef>(null);
 
@@ -99,13 +118,7 @@ export function EventsTab() {
     const [openedEventIds, setOpenedEventIds] = useState<Set<string>>(() => new Set());
 
     // Channel data
-    const [channels, setChannels] = useState<StreamingChannels>({
-        platformEvents: [],
-        standardEvents: [],
-        pushTopics: [],
-        systemTopics: [],
-    });
-    const [channelsLoaded, setChannelsLoaded] = useState(false);
+    const [channels, setChannels] = useState<StreamingChannels>(NO_CHANNELS);
 
     // Subscription state
     const [selectedChannel, setSelectedChannel] = useState('');
@@ -193,25 +206,43 @@ export function EventsTab() {
         streamEditorRef.current?.setValue('// Click Open on any event to view details\n');
     }, []);
 
-    // Load channels from API
-    const loadChannels = useCallback(async () => {
-        if (!isAuthenticated) {
-            setChannels({
-                platformEvents: [],
-                standardEvents: [],
-                pushTopics: [],
-                systemTopics: [],
-            });
-            return;
-        }
+    // Select a channel and remember it for the active connection
+    const handleChannelChange = useCallback(
+        (channel: string) => {
+            setSelectedChannel(channel);
+            if (!connectionId) return;
 
-        try {
-            const channelData = await getAllStreamingChannels();
-            setChannels(channelData);
-        } catch (err) {
-            console.error('Error loading streaming channels:', err);
-        }
-    }, [isAuthenticated]);
+            saveEventChannel(connectionId, channel).catch(err =>
+                console.error('Error saving event channel:', err)
+            );
+        },
+        [connectionId]
+    );
+
+    // Load channels from API, then select the connection's saved channel if it still exists.
+    // isCurrent turns false once the connection changes, so late results are dropped.
+    const loadChannels = useCallback(
+        async (isCurrent: () => boolean) => {
+            if (!isAuthenticated || !connectionId) {
+                setChannels(NO_CHANNELS);
+                return;
+            }
+
+            try {
+                const channelData = await getAllStreamingChannels();
+                if (!isCurrent()) return;
+                setChannels(channelData);
+
+                const savedChannel = await getSavedEventChannel(connectionId);
+                if (!isCurrent() || !hasChannel(channelData, savedChannel)) return;
+                // Keep a channel the user picked in the meantime
+                setSelectedChannel(prev => prev || savedChannel);
+            } catch (err) {
+                console.error('Error loading streaming channels:', err);
+            }
+        },
+        [isAuthenticated, connectionId]
+    );
 
     // Stream subscription hook
     const { isSubscribed, toggleSubscription, handleDisconnect } = useStreamSubscription({
@@ -224,34 +255,36 @@ export function EventsTab() {
         onEventReceived: handleEventReceived,
     });
 
+    // Drop the previous org's channels, so none can be picked for the new one.
+    // By id: activeConnection is also replaced when its token is refreshed.
+    useEffect(() => {
+        setChannels(NO_CHANNELS);
+        setSelectedChannel('');
+    }, [connectionId]);
+
     // Handle connection change - reload channels for new org
     useEffect(() => {
+        let isCurrent = true;
+
         const handleConnectionChange = async () => {
             // Unsubscribe from current channel if subscribed
             await handleDisconnect();
+            if (!isCurrent) return;
 
             // Clear events, stream and reload channels
             setEvents([]);
             setSelectedEventId(null);
             setOpenedEventIds(new Set());
             streamEditorRef.current?.setValue('// Subscribe to a channel to see events here\n');
-            setChannelsLoaded(false);
-            if (isAuthenticated) {
-                await loadChannels();
-                setChannelsLoaded(true);
-            }
+            await loadChannels(() => isCurrent);
         };
 
         handleConnectionChange();
-    }, [activeConnection, isAuthenticated, loadChannels, handleDisconnect]);
 
-    // Load channels on mount if authenticated
-    useEffect(() => {
-        if (isAuthenticated && !channelsLoaded) {
-            loadChannels();
-            setChannelsLoaded(true);
-        }
-    }, [isAuthenticated, channelsLoaded, loadChannels]);
+        return () => {
+            isCurrent = false;
+        };
+    }, [activeConnection, loadChannels, handleDisconnect]);
 
     return (
         <div className={styles.eventsTab} data-testid="events-tab">
@@ -319,7 +352,7 @@ export function EventsTab() {
                             pushTopics={channels.pushTopics}
                             systemTopics={channels.systemTopics}
                             value={selectedChannel}
-                            onChange={setSelectedChannel}
+                            onChange={handleChannelChange}
                             disabled={isSubscribed}
                             data-testid="event-channel-select"
                         />

@@ -124,6 +124,10 @@ function ConnectionManager() {
 - If no active connection, auto-selects the most recently used connection
 - Handles both initial load and cross-tab sync scenarios
 
+### Session Check on Open
+
+After the connections load, `ConnectionProvider` makes one request to validate the session. It first awaits `waitForProxyStatus()` (`src/api/fetch.ts`) so the request goes through the proxy when it is connected. Loading connections does not wait.
+
 ### Storage Sync
 
 ConnectionContext syncs with Chrome storage across tabs:

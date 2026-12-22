@@ -33,6 +33,34 @@ export function setProxyConnected(connected: boolean): void {
     PROXY_CONNECTED = connected;
 }
 
+// How long a request may wait for a service worker that doesn't answer the status lookup
+const PROXY_STATUS_WAIT_MS = 2000;
+
+let resolveProxyStatus: () => void;
+const proxyStatusSettled = new Promise<void>(resolve => {
+    resolveProxyStatus = resolve;
+});
+
+/**
+ * Record the answer of a proxy status lookup and release waitForProxyStatus().
+ * Sets the routing flag first, so released requests already take the right route.
+ */
+export function settleProxyStatus(connected: boolean): void {
+    setProxyConnected(connected);
+    resolveProxyStatus();
+}
+
+/**
+ * Wait until the first proxy status lookup has settled, or the time limit passes.
+ * For requests made while the page opens, before smartFetch knows the route.
+ */
+export async function waitForProxyStatus(): Promise<void> {
+    await Promise.race([
+        proxyStatusSettled,
+        new Promise(resolve => setTimeout(resolve, PROXY_STATUS_WAIT_MS)),
+    ]);
+}
+
 /**
  * Helper to handle auth expiration from background responses
  */

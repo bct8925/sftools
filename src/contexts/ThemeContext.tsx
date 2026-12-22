@@ -1,13 +1,5 @@
-import {
-    createContext,
-    useContext,
-    useState,
-    useEffect,
-    useCallback,
-    useMemo,
-    type ReactNode,
-} from 'react';
-import { initTheme, getTheme, setTheme as setThemeStorage } from '../lib/theme';
+import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { getEffectiveTheme, getTheme, onThemeChanged, setTheme } from '../lib/theme';
 
 type ThemeValue = 'light' | 'dark' | 'system';
 
@@ -24,45 +16,14 @@ interface ThemeProviderProps {
 }
 
 export function ThemeProvider({ children }: ThemeProviderProps) {
-    const [theme, setThemeState] = useState<ThemeValue>('system');
-    const [effectiveTheme, setEffectiveTheme] = useState<'light' | 'dark'>('light');
-
-    const updateEffectiveTheme = useCallback(() => {
-        const current = getTheme() as ThemeValue;
-        if (current === 'system') {
-            const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-            setEffectiveTheme(isDark ? 'dark' : 'light');
-        } else {
-            setEffectiveTheme(current);
-        }
-    }, []);
-
-    useEffect(() => {
-        initTheme().then(() => {
-            setThemeState(getTheme() as ThemeValue);
-            updateEffectiveTheme();
-        });
-
-        const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-        const handleChange = () => updateEffectiveTheme();
-        mediaQuery.addEventListener('change', handleChange);
-
-        return () => mediaQuery.removeEventListener('change', handleChange);
-    }, [updateEffectiveTheme]);
-
-    const setTheme = useCallback(
-        async (newTheme: ThemeValue) => {
-            await setThemeStorage(newTheme);
-            setThemeState(newTheme);
-            updateEffectiveTheme();
-        },
-        [updateEffectiveTheme]
-    );
+    // lib/theme owns the theme; page entry points start it with initTheme()
+    const theme = useSyncExternalStore(onThemeChanged, getTheme);
+    const effectiveTheme = useSyncExternalStore(onThemeChanged, getEffectiveTheme);
 
     // Memoize context value to prevent unnecessary re-renders
     const value = useMemo<ThemeContextType>(
         () => ({ theme, effectiveTheme, setTheme }),
-        [theme, effectiveTheme, setTheme]
+        [theme, effectiveTheme]
     );
 
     return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

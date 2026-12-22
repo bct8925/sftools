@@ -209,18 +209,16 @@ function ThemeToggle() {
 }
 ```
 
-### System Theme Detection
+### Theme Changes
 
-ThemeContext listens for system preference changes:
+`lib/theme.ts` owns the theme and listens for changes from other pages, the OS and VS Code. ThemeContext keeps no copy; it subscribes with `onThemeChanged`:
 
 ```typescript
-useEffect(() => {
-  const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-  const handleChange = () => updateEffectiveTheme();
-  mediaQuery.addEventListener('change', handleChange);
-  return () => mediaQuery.removeEventListener('change', handleChange);
-}, []);
+const theme = useSyncExternalStore(onThemeChanged, getTheme);
+const effectiveTheme = useSyncExternalStore(onThemeChanged, getEffectiveTheme);
 ```
+
+The provider doesn't load the stored theme. Page entry points must call `initTheme()`.
 
 ## ProxyContext
 

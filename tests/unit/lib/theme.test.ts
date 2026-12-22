@@ -19,7 +19,9 @@ Object.defineProperty(window, 'matchMedia', {
 import {
     applyTheme,
     getSystemTheme,
+    getEffectiveTheme,
     getTheme,
+    onThemeChange,
     setTheme,
     initTheme,
 } from '../../../src/lib/theme.js';
@@ -150,6 +152,26 @@ describe('theme', () => {
         it('should return light after applyTheme with light', () => {
             applyTheme('light');
             expect(getTheme()).toBe('light');
+        });
+    });
+
+    describe('onThemeChange', () => {
+        it('notifies after a theme is applied, until unsubscribed', () => {
+            // Setup
+            const seen = [];
+            const unsubscribe = onThemeChange(() => seen.push([getTheme(), getEffectiveTheme()]));
+
+            // Test
+            applyTheme('dark');
+            applyTheme('system');
+            unsubscribe();
+            applyTheme('light');
+
+            // Asserts
+            expect(seen).toEqual([
+                ['dark', 'dark'],
+                ['system', 'light'],
+            ]);
         });
     });
 

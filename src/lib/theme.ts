@@ -9,6 +9,9 @@ const THEME_KEY = 'theme';
 
 // In-memory cache of current theme
 let currentTheme: Theme = 'system';
+let currentEffectiveTheme: EffectiveTheme = 'light';
+
+const themeListeners = new Set<() => void>();
 
 /**
  * Theme of the VS Code window, read from the classes VS Code puts on a webview's body.
@@ -38,8 +41,9 @@ export function getSystemTheme(): EffectiveTheme {
  * light and dark keep sftools' own palettes.
  */
 export function applyTheme(theme: Theme): void {
-    currentTheme = theme;
     const effectiveTheme: EffectiveTheme = theme === 'system' ? getSystemTheme() : theme;
+    currentTheme = theme;
+    currentEffectiveTheme = effectiveTheme;
     const root = document.documentElement;
 
     if (effectiveTheme === 'dark') {
@@ -53,6 +57,18 @@ export function applyTheme(theme: Theme): void {
     } else {
         root.removeAttribute('data-vscode-theme');
     }
+
+    themeListeners.forEach(listener => listener());
+}
+
+/**
+ * Listen for the theme being applied, whatever caused it: this page, another page,
+ * the system or VS Code. Read the new values with getTheme and getEffectiveTheme.
+ * Returns an unsubscribe function.
+ */
+export function onThemeChange(listener: () => void): () => void {
+    themeListeners.add(listener);
+    return () => themeListeners.delete(listener);
 }
 
 /**
@@ -60,6 +76,13 @@ export function applyTheme(theme: Theme): void {
  */
 export function getTheme(): Theme {
     return currentTheme;
+}
+
+/**
+ * Get the light or dark theme last applied, with "system" resolved
+ */
+export function getEffectiveTheme(): EffectiveTheme {
+    return currentEffectiveTheme;
 }
 
 /**

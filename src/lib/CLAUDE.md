@@ -94,12 +94,13 @@ Dark/light mode with system preference support.
 import {
   initTheme,
   getTheme,
+  getEffectiveTheme,
   setTheme,
   onThemeChange,
-  type ThemeValue,
+  type Theme,
 } from '../lib/theme';
 
-type ThemeValue = 'light' | 'dark' | 'system';
+type Theme = 'light' | 'dark' | 'system';
 
 // Initialize theme (call in page entry points)
 await initTheme();
@@ -110,9 +111,9 @@ const theme = getTheme(); // 'light', 'dark', or 'system'
 // Set theme
 await setTheme('dark');
 
-// Listen for changes
-onThemeChange((theme: ThemeValue, isDark: boolean) => {
-  console.log(`Theme changed to ${theme}, isDark: ${isDark}`);
+// Listen for the theme being applied (this page, another page, system or VS Code)
+const unsubscribe = onThemeChange(() => {
+  console.log(`Theme is ${getTheme()}, shown as ${getEffectiveTheme()}`);
 });
 ```
 
@@ -366,7 +367,7 @@ account.Name; // TypeScript knows this exists
 | `settings-utils.ts` | Settings | `getSettings`, `updateSettings` |
 | `events-utils.ts` | Events | `parseChannel`, `formatEvent` |
 | `history-manager.ts` | History | `HistoryManager` class |
-| `theme.ts` | Theming | `initTheme`, `setTheme`, `getTheme` |
+| `theme.ts` | Theming | `initTheme`, `setTheme`, `getTheme`, `getEffectiveTheme`, `onThemeChange` |
 | `background-utils.ts` | Background | `sendToBackground` |
 | `ui-helpers.ts` | DOM utils | `formatDate`, `formatFileSize` |
 | `icons.ts` | Icons | `getIconSvg`, `IconName` type, tile icons (`tileQuery`, `tileApex`, etc.), header icons (`apps`, `chevrondown`, `salesforce1`) |

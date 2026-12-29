@@ -157,6 +157,10 @@ if (isProxyConnected()) {
 
 // Check proxy status (async, pings proxy)
 const connected = await checkProxyStatus();
+
+// Wait for the first proxy status lookup (at most 2 seconds). Only for requests made
+// while the page opens; ProxyProvider releases it through settleProxyStatus().
+await waitForProxyStatus();
 ```
 
 #### Routing Logic

@@ -9,6 +9,7 @@ import {
 } from 'react';
 import type { SalesforceConnection } from '../types/salesforce';
 import { salesforceRequest } from '../api/salesforce-request';
+import { waitForProxyStatus } from '../api/fetch';
 import { API_VERSION } from '../api/constants';
 import {
     loadConnections,
@@ -80,8 +81,11 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
 
     // Initial load
     useEffect(() => {
-        refreshConnections().then(() => {
+        refreshConnections().then(async () => {
             setIsLoading(false);
+
+            // Until the proxy status is known, requests skip the proxy and can hit CORS errors
+            await waitForProxyStatus();
 
             // Validate session on panel open — triggers reauth modal on 401
             if (checkAuth()) {

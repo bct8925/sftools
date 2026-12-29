@@ -60,7 +60,7 @@ const handlers: Record<string, (request: BackgroundRequest) => Promise<ProxyResp
   connectProxy: () => connectNative(),
   disconnectProxy: () => { disconnectNative(); return Promise.resolve({ success: true }); },
   checkProxyConnection: () => Promise.resolve({ success: true, ...getProxyInfo() }),
-  getProxyInfo: () => Promise.resolve({ success: true, ...getProxyInfo() }),
+  getProxyInfo: async () => { await startupConnect; return { success: true, ...getProxyInfo() }; },
   tokenExchange: handleTokenExchange,
   proxyFetch: proxyRequired(handleProxyFetch),
   subscribe: proxyRequired(handleSubscribe),
@@ -86,7 +86,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 - `proxyRequired` wrapper for handlers that need proxy connection
 - Automatic 401 handling with token refresh
 - Context menu setup for "View/Edit Record"
-- Auto-connect to proxy on startup (if enabled)
+- Auto-connect to proxy on startup (if enabled); `getProxyInfo` waits for it, so a page that wakes the service worker gets the final answer
 
 ### auth.ts - OAuth Token Management
 

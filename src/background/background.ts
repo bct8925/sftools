@@ -502,9 +502,11 @@ const handlers: Record<string, (request: BackgroundRequest) => Promise<ProxyResp
     // Thumbprint of the DPoP key, sent as dpop_jkt on /authorize (the key lives here)
     getDpopJkt: async () => ({ success: true, jkt: await getAuthorizationDpopJkt() }),
 
-    getProxyInfo: () => {
-        const info = getProxyInfo();
-        return Promise.resolve({ success: true, ...info });
+    // Opening a page often starts this service worker, so wait for the auto-connect:
+    // the page asks only once and would keep skipping the proxy
+    getProxyInfo: async () => {
+        await startupConnect;
+        return { success: true, ...getProxyInfo() };
     },
 
     tokenExchange: (request: BackgroundRequest) => {
@@ -604,14 +606,15 @@ chrome.runtime.onMessage.addListener(
 // Auto-connect to Proxy on Startup (if enabled)
 // ============================================================================
 
-chrome.storage.local.get(['proxyEnabled']).then(({ proxyEnabled }) => {
-    if (proxyEnabled) {
-        connectNative()
-            .then(result => {
-                if (result.success) debugInfo('Auto-connected to proxy');
-            })
-            .catch(() => {
-                /* ignore */
-            });
-    }
+async function connectOnStartup(): Promise<void> {
+    const { proxyEnabled } = await chrome.storage.local.get(['proxyEnabled']);
+    if (!proxyEnabled) return;
+
+    const result = await connectNative();
+    if (result.success) debugInfo('Auto-connected to proxy');
+}
+
+// Settles once the auto-connect is done, whether or not it worked
+const startupConnect = connectOnStartup().catch(() => {
+    /* ignore */
 });

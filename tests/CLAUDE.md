@@ -603,7 +603,8 @@ token handling and HTTP are real; the webview-to-host channel is covered by the 
 
 The sandbox firewall used to develop these allows the orgs' `*.develop.my.salesforce.com` and
 `*.develop.lightning.force.com` hosts, `login.salesforce.com` and `api.pubsub.salesforce.com`. Everything the
-current live tests call is on the `*.my.salesforce.com` instance host. Features that would need other hosts
+current live tests call is on the `*.my.salesforce.com` instance host, except the sign-in tests
+(X-L-011, X-L-012), which open `login.salesforce.com`. Features that would need other hosts
 (file downloads on `*.file.force.com`, Setup pages on `*.my.salesforce-setup.com`) aren't covered by the
 live tests.
 

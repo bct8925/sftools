@@ -132,6 +132,8 @@ describe('Extension live mode: sign-in without the proxy (X-L-011..013)', () => 
             page.goto(extensionUrl(`dist/pages/callback/callback.html#${params}`)),
         ]);
         const openedAt = await page.evaluate(() => performance.timeOrigin);
+        // Playwright fills in startTime only once the response arrives
+        await userInfoRequest.response();
         const heldFor = userInfoRequest.timing().startTime - openedAt;
 
         // Asserts
@@ -143,6 +145,7 @@ describe('Extension live mode: sign-in without the proxy (X-L-011..013)', () => 
         // A new connection is labeled with the username from the org's userinfo endpoint
         expect(saved.label).toContain('@');
         expect(saved.sessionType).toBe('Legacy');
+        expect(heldFor).toBeGreaterThan(0);
         expect(heldFor).toBeLessThan(1500);
         await setStorage({ connections });
     });

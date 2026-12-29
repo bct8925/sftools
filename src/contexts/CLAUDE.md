@@ -126,7 +126,7 @@ function ConnectionManager() {
 
 ### Session Check on Open
 
-After the connections load, `ConnectionProvider` makes one request to validate the session. It first awaits `waitForProxyStatus()` (`src/api/fetch.ts`) so the request goes through the proxy when it is connected. Loading connections does not wait.
+After the connections load, `ConnectionProvider` makes one request to validate the session. `smartFetch` holds the request until `ProxyProvider` has looked up the proxy status, so it goes through the proxy when it is connected. Loading connections does not wait. See [Requests while the page opens](../api/CLAUDE.md#requests-while-the-page-opens).
 
 ### Storage Sync
 

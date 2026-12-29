@@ -33,17 +33,19 @@ export function setProxyConnected(connected: boolean): void {
     PROXY_CONNECTED = connected;
 }
 
-// How long a request may wait for a service worker that doesn't answer the status lookup
+// How long requests may wait for a service worker that doesn't answer the status lookup
 const PROXY_STATUS_WAIT_MS = 2000;
 
+let proxyStatusTimer: ReturnType<typeof setTimeout> | undefined;
 let resolveProxyStatus: () => void;
 const proxyStatusSettled = new Promise<void>(resolve => {
     resolveProxyStatus = resolve;
 });
 
 /**
- * Record the answer of a proxy status lookup and release waitForProxyStatus().
+ * Record the answer of a proxy status lookup and release the requests waiting for it.
  * Sets the routing flag first, so released requests already take the right route.
+ * A page without a ProxyProvider makes no lookup and must call this itself.
  */
 export function settleProxyStatus(connected: boolean): void {
     setProxyConnected(connected);
@@ -52,13 +54,11 @@ export function settleProxyStatus(connected: boolean): void {
 
 /**
  * Wait until the first proxy status lookup has settled, or the time limit passes.
- * For requests made while the page opens, before smartFetch knows the route.
+ * All requests share one limit, so an unanswered lookup delays the page only once.
  */
-export async function waitForProxyStatus(): Promise<void> {
-    await Promise.race([
-        proxyStatusSettled,
-        new Promise(resolve => setTimeout(resolve, PROXY_STATUS_WAIT_MS)),
-    ]);
+async function waitForProxyStatus(): Promise<void> {
+    proxyStatusTimer ??= setTimeout(resolveProxyStatus, PROXY_STATUS_WAIT_MS);
+    await proxyStatusSettled;
 }
 
 /**
@@ -175,6 +175,7 @@ function isProxyConnectionError(response: FetchResponse): boolean {
 /**
  * Smart fetch: uses proxy if available, falls back to extensionFetch.
  * If the proxy returns a connectivity error, disables proxy and retries via extension.
+ * Requests made while the page opens wait until the proxy status is known.
  * In VS Code there is no proxy: the extension host makes every request directly.
  */
 export async function smartFetch(url: string, options: FetchOptions = {}): Promise<FetchResponse> {
@@ -185,6 +186,10 @@ export async function smartFetch(url: string, options: FetchOptions = {}): Promi
 
     if (getPlatform().kind === 'vscode') {
         return extensionFetch(url, options);
+    }
+
+    if (!PROXY_CONNECTED) {
+        await waitForProxyStatus();
     }
 
     if (PROXY_CONNECTED) {

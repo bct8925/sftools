@@ -157,16 +157,12 @@ if (isProxyConnected()) {
 
 // Check proxy status (async, pings proxy)
 const connected = await checkProxyStatus();
-
-// Wait for the first proxy status lookup (at most 2 seconds). Only for requests made
-// while the page opens; ProxyProvider releases it through settleProxyStatus().
-await waitForProxyStatus();
 ```
 
 #### Routing Logic
 
 ```typescript
-// In real extension context
+// In real extension context, once the proxy status is known
 if (isProxyConnected()) {
   return proxyFetch(url, options); // Via native messaging
 } else {
@@ -176,6 +172,14 @@ if (isProxyConnected()) {
 // In headless test mode (chrome.runtime.id === 'test-extension-id')
 return directFetch(url, options); // Direct fetch (MockRouter intercepts)
 ```
+
+#### Requests While the Page Opens
+
+A page learns whether the proxy is connected from `ProxyProvider`'s `getProxyInfo` lookup, which takes a moment. Until it answers, `smartFetch` holds every request, so callers never wait themselves. If the service worker doesn't answer, all held requests go by extension fetch after one shared limit of 2 seconds.
+
+- `ProxyProvider` releases the requests through `settleProxyStatus(connected)`.
+- A page without a `ProxyProvider` must call `settleProxyStatus(false)` before its first request, or that request waits the full 2 seconds (see `src/pages/callback/callback.ts`).
+- VS Code and headless test mode never wait.
 
 ### salesforce.ts - High-Level API Operations
 

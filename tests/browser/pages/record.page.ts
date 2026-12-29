@@ -40,6 +40,7 @@ export class RecordPage extends BasePage {
                     fieldsContainer.querySelector('.field-row') !== null
                 );
             },
+            undefined,
             { timeout: 30000 }
         );
     }
@@ -140,6 +141,7 @@ export class RecordPage extends BasePage {
                 document.querySelector(
                     '[role="alert"][data-type="success"], [role="alert"][data-type="error"]'
                 ) !== null,
+            undefined,
             { timeout: 30000 }
         );
     }

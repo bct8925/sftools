@@ -1,52 +1,37 @@
 #!/usr/bin/env node
 
 /**
- * Refresh the access token in .env.test using Salesforce CLI
- * Usage: node scripts/refresh-test-token.js [org-alias]
+ * Write .env.test (SF_ACCESS_TOKEN, SF_INSTANCE_URL, SF_TEST_ORG) from an org logged in to the
+ * Salesforce CLI.
+ *
+ * Usage: npm run test:refresh-token -- <org-alias>
+ *    or: SF_TEST_ORG=<org-alias> npm run test:refresh-token
+ *
+ * The alias falls back to `sftools-test`. The access token is never printed. .env.test is gitignored.
  */
 
-import { execSync } from 'child_process';
 import { writeFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
+import { getOrgAuth } from './lib/sf-org-auth.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
-const projectRoot = join(__dirname, '..');
-
-const orgAlias = process.argv[2] || 'taylor.brian.1337@gmail.com';
+const projectRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
+const orgAlias = process.argv[2] || process.env.SF_TEST_ORG || 'sftools-test';
 
 try {
     console.log(`Fetching org info for: ${orgAlias}...`);
+    const { accessToken, instanceUrl } = getOrgAuth(orgAlias);
 
-    const output = execSync(`sf org display --target-org ${orgAlias} --json`, {
-        encoding: 'utf-8',
-        stdio: ['pipe', 'pipe', 'inherit'],
-    });
-
-    const data = JSON.parse(output);
-
-    if (data.status !== 0) {
-        console.error('❌ Failed to get org info:', data.message);
-        process.exit(1);
-    }
-
-    const { accessToken, instanceUrl } = data.result;
-
-    if (!accessToken || !instanceUrl) {
-        console.error('❌ Missing accessToken or instanceUrl in response');
-        process.exit(1);
-    }
-
-    // Update .env.test file
-    const envPath = join(projectRoot, '.env.test');
-    const envContent = `SF_ACCESS_TOKEN=${accessToken}\nSF_INSTANCE_URL=${instanceUrl}\n`;
-
-    writeFileSync(envPath, envContent, 'utf-8');
+    // SF_TEST_ORG lets the integration suite refresh an expired token through sf on its own.
+    const envContent =
+        `SF_ACCESS_TOKEN=${accessToken}\n` +
+        `SF_INSTANCE_URL=${instanceUrl}\n` +
+        `SF_TEST_ORG=${orgAlias}\n`;
+    writeFileSync(join(projectRoot, '.env.test'), envContent, { encoding: 'utf-8', mode: 0o600 });
 
     console.log('✅ Updated .env.test:');
+    console.log(`   Org alias:    ${orgAlias}`);
     console.log(`   Instance URL: ${instanceUrl}`);
-    console.log(`   Access Token: ${accessToken.substring(0, 20)}...`);
 } catch (error) {
     console.error('❌ Error:', error.message);
     process.exit(1);

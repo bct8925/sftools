@@ -8,10 +8,11 @@
 | Aspect | Details |
 |--------|---------|
 | **Unit Tests** | Vitest with jsdom, Chrome API mocks, TypeScript |
-| **Integration Tests** | Vitest with real Salesforce API calls |
+| **Integration Tests** | Vitest with real Salesforce API calls (a live org) |
 | **Frontend Tests** | Vitest with Playwright, headless browser, mocked APIs |
 | **Extension Tests** | Vitest with Playwright, the built extension loaded into Chromium (real service worker and `chrome.*`), Salesforce mocked at the network layer |
 | **VS Code Tests** | Mocha in a real VS Code extension host (`@vscode/test-electron`), fake `sf` CLI and fake Salesforce server |
+| **Live modes** | `test:extension:live` and `test:vscode:live`: the same two harnesses against real orgs (see [Live Salesforce Orgs](#live-salesforce-orgs)) |
 
 All suites except the VS Code extension-host tests (mocha inside VS Code) use Vitest and are visible in VSCode's Testing panel.
 
@@ -24,7 +25,8 @@ npm run test:unit -- auth.test.ts        # Run specific file
 npm run test:unit:watch                  # Watch mode
 npm run test:unit:coverage               # With coverage report
 
-# Integration tests (requires .env.test)
+# Integration tests (live org; .env.test from test:refresh-token)
+npm run test:refresh-token -- sftools-test   # Write .env.test from an sf CLI org alias
 npm run test:integration                 # Run all
 npm run test:integration -- query        # Match pattern
 
@@ -37,11 +39,13 @@ npm run test:frontend:watch              # Watch mode
 npm run test:extension                   # Build, then run all
 npm run test:extension:only              # Run against the existing dist/ build
 SFTOOLS_HEADED=1 npm run test:extension:only   # Watch it in a visible window
+npm run test:extension:live              # Build, then run tests/extension/live/ against real orgs
 
 # VS Code extension-host tests (real VS Code)
 npm run test:vscode                      # Build the VS Code extension, then run all
 npm --prefix vscode run test:run         # Run against the existing build
 VSCODE_TEST_GREP="side bar" npm run test:vscode   # Filter by test title
+npm run test:vscode:live                 # Real sf CLI and real orgs (suite/live.test.ts)
 ```
 
 ## Directory Structure
@@ -67,8 +71,10 @@ tests/
 │   │   └── ...
 │   └── proxy/                # Tests for sftools-proxy/src/*
 │
-├── integration/              # Vitest integration tests (node)
-│   ├── setup.ts              # Salesforce client, TestDataManager
+├── integration/              # Vitest integration tests (node, live org)
+│   ├── global-setup.ts       # Preflight: token check/refresh through sf, storage warning
+│   ├── setup.ts              # Salesforce client, TestDataManager, run-tag sweep
+│   ├── token-help.ts         # "what to run" message for missing/expired tokens
 │   ├── apex.test.ts
 │   ├── query.test.ts
 │   └── ...
@@ -97,7 +103,9 @@ tests/
 │   ├── global-setup.ts       # Fails fast when dist/ isn't built
 │   ├── setup.ts              # Loads the extension per file, fresh page per test
 │   ├── test-utils.ts         # openApp, openRecord, setupMocks, page objects
-│   └── specs/                # app-shell, query, record, rest-api, settings
+│   ├── live-org.ts           # Live mode: orgs from sf, manifest copy with host access
+│   ├── specs/                # app-shell, query, record, rest-api, settings (mocked)
+│   └── live/                 # SFTOOLS_LIVE=1 only: live-org, org-switch
 │
 └── shared/                   # Shared mock infrastructure
     └── mocks/
@@ -176,12 +184,56 @@ it('reads connection', () => {
 
 ### Setup
 
-Requires `.env.test` file in project root:
+Requires `.env.test` in the project root (gitignored; never commit it). Write it from an org that is
+logged in to the sf CLI (see [Live Salesforce Orgs](#live-salesforce-orgs)):
+
+```bash
+npm run test:refresh-token -- sftools-test     # alias argument, or SF_TEST_ORG=..., default sftools-test
+```
 
 ```
-SF_ACCESS_TOKEN=your_session_token
+SF_ACCESS_TOKEN=...          # never printed by the script
 SF_INSTANCE_URL=https://your-org.my.salesforce.com
+SF_TEST_ORG=sftools-test     # lets the suite refresh an expired token through sf
 ```
+
+The script reads the token with `sf org auth show-access-token`: current sf CLIs redact `accessToken` in
+`sf org display --json`, which made older `.env.test` files hold `[REDACTED] ...` (every request then failed
+with `INVALID_AUTH_HEADER`). Shared helper: `scripts/lib/sf-org-auth.js`.
+
+**Token expiry:** `global-setup.ts` checks the token once before the run. If it's rejected and
+`SF_TEST_ORG` is set, it gets a fresh one through `sf` and rewrites `.env.test`; during the run,
+`salesforce.fetch()` refreshes once more on a 401. Without `SF_TEST_ORG` the run stops with a message
+naming the command to run (`npm run test:refresh-token -- <alias>`).
+
+**Platform Event tests (E-I-013..016)** need `SFToolsTestEvent__e` (fields `Message__c`, `TestId__c`),
+defined in `test-metadata/` (with `sfdx-project.json` at the repo root). Deploy once per org:
+
+```bash
+sf project deploy start -d test-metadata -o sftools-test
+```
+
+Without it those tests are reported as skipped, with that command as the reason.
+
+**Cleanup:** tests track what they create (`TestDataManager`, the debug-log helpers) and delete it in
+`afterEach`. As a safety net, `uniqueName()` embeds a per-file run tag, and `setup.ts` deletes every
+Account/Contact carrying it in `afterAll`, so records from a test that failed before tracking them
+(for example, Accounts inserted by anonymous Apex) don't stay behind.
+
+### What the integration suite changes in the org
+
+| Object | What | Cleanup |
+|--------|------|---------|
+| Account | Created by query, record-viewer, REST, Apex tests (`<Prefix>_sft<runtag>_<n>`) | Deleted in `afterEach`, run-tag sweep in `afterAll` (they stay in the Recycle Bin) |
+| TraceFlag | Created for the current user (debug-log tests) | Deleted in `afterEach`. **DL-I-006 deletes every TraceFlag in the org**, including ones it didn't create |
+| DebugLevel | `SFTOOLS_DEBUG_TEST`, created if missing | Deleted when the run created it |
+| ApexLog | Generated by anonymous Apex | DL-I-008 deletes one; the rest are left (they don't use data storage) |
+| Bulk API query jobs | Created by bulk-query tests | Deleted in `afterEach` |
+| SFToolsTestEvent__e | Platform Events published | Not stored |
+
+Record-creating tests need free **data storage**. A Developer Edition org has 5 MB (about 2,500
+records); when it's full, every create fails with `storage limit exceeded` and the preflight prints a
+warning. Check with `sf org list limits -o <alias>` (`DataStorageMB`).
 
 ### TestDataManager
 
@@ -199,7 +251,7 @@ describe('Q-I-001: Query returns results', () => {
 
   it('executes query', async () => {
     const accountId = await testData.create('Account', {
-      Name: testData.uniqueName('TestAccount')
+      Name: uniqueName('TestAccount')
     });
 
     const result = await salesforce.query(
@@ -460,6 +512,82 @@ any of that setup.
 VS Code's own log output (dbus errors, "Failed to fetch" from the marketplace query) is noise; the mocha
 `✔`/`passing` lines are the result.
 
+## Live Salesforce Orgs
+
+The integration suite and the live modes of the extension and VS Code suites run against real orgs
+that are logged in to the Salesforce CLI. Use throwaway Developer Edition orgs only.
+
+### Logging in
+
+```bash
+# The sfdx auth URL (force://...) is a credential: keep it in a file outside the repo, never in a log
+umask 077; printf '%s' "$SF_AUTH_URL" > /tmp/org1.url
+sf org login sfdx-url --sfdx-url-file /tmp/org1.url --alias sftools-test
+printf '%s' "$SF_AUTH_URL_BRI64" > /tmp/org2.url
+sf org login sfdx-url --sfdx-url-file /tmp/org2.url --alias sftools-test-2
+rm /tmp/org1.url /tmp/org2.url
+```
+
+| Alias | Used by | Override |
+|-------|---------|----------|
+| `sftools-test` | Integration suite, both live modes (primary org) | `npm run test:refresh-token -- <alias>`, `SFTOOLS_LIVE_ORG` |
+| `sftools-test-2` | Org-switching tests in both live modes | `SFTOOLS_LIVE_ORG_2` (`""` skips the extension switch test) |
+
+Get an auth URL from an existing login with `sf org display -o <alias> --verbose --json`
+(`sfdxAuthUrl`). Tokens never go into the repo: `.env.test` is gitignored, and the live modes read
+tokens from `sf` at run time.
+
+### Extension live mode (`npm run test:extension:live`)
+
+`SFTOOLS_LIVE=1` switches `vitest.config.extension.ts` to `tests/extension/live/` (the default run only
+includes `specs/`, so `npm run test:extension` stays offline). `setup.ts` then:
+
+- reads both orgs' access token and instance URL from `sf` (`live-org.ts`);
+- loads the extension from a temporary copy whose `manifest.json` moves `optional_host_permissions` into
+  `host_permissions` (`dist/` is a symlink to the real build). The extension calls Salesforce from its
+  service worker, which skips CORS only once the user grants that optional host access; Chrome asks in a
+  bubble Playwright can't click, so the copy starts in the "user clicked Allow" state. The manifest
+  `key` is unchanged, so the extension ID is too;
+- stores real Bearer connections (primary first, so it's active) in `chrome.storage.local`, and adds
+  no routes, so requests reach Salesforce;
+- logs hosts whose requests failed at the network level (`[live] Requests that failed ...`), which is how
+  a firewall block shows up.
+
+| Test | Checks | Changes in the org |
+|------|--------|--------------------|
+| X-L-001 | App loads, header shows the org (My Domain name) | none |
+| X-L-002 | SOQL on User returns the same rows as the API, fetched by the service worker | none |
+| X-L-003 | Record viewer opens an Account the test created | 1 Account `sftools live <ts>`, deleted in `afterAll` |
+| X-L-004 | REST tab `GET /services/data/v62.0/limits` | none |
+| X-L-005 | Switch org in the header dropdown; next query hits the other org; persisted after reload | none |
+
+### VS Code live mode (`npm run test:vscode:live`)
+
+`SFTOOLS_LIVE=1` makes `run-tests.mjs` point `sftools.sfPath` at the real `sf` (`which sf`, or
+`SF_CLI_PATH`), skip the fake server, and run only `suite/live.test.ts`. It checks both aliases with
+`sf` first and passes only their usernames, instance URLs and org IDs to the tests (no tokens). The
+temporary workspace is a Salesforce project (`sfdx-project.json`, `.sf/config.json` with the primary org
+as `target-org`), so switching the default org writes the workspace config, not the global sf config.
+
+The webview's DOM isn't reachable from extension-host tests, so the tests send the webview's messages
+(`storage:get`, `fetch`, `host:setDefaultOrg`) through the extension's real request handler, which
+`activate()` returns only when `SFTOOLS_VSCODE_TEST=1` (set by `run-tests.mjs`). Org list, sf CLI calls,
+token handling and HTTP are real; the webview-to-host channel is covered by the default suite.
+
+| Test | Checks | Changes |
+|------|--------|---------|
+| VS-L-001 | Org list (connections) shows both orgs, primary is default, tokens stay in the host | none |
+| VS-L-002 | Query on the default org returns real rows from the primary org | none |
+| VS-L-003 | `setDefaultOrg` to the second org (project scope), queries follow it, then back | workspace `.sf/config.json` only (deleted with the workspace) |
+
+### Network
+
+The sandbox firewall used to develop these allows the orgs' `*.develop.my.salesforce.com` and
+`*.develop.lightning.force.com` hosts, `login.salesforce.com` and `api.pubsub.salesforce.com`. Everything the
+current live tests call is on the `*.my.salesforce.com` instance host. Features that would need other hosts
+(file downloads on `*.file.force.com`, Setup pages on `*.my.salesforce-setup.com`) aren't covered by the
+live tests.
+
 ## Mock Infrastructure
 
 ### Shared Mocks
@@ -531,7 +659,11 @@ npm run test:frontend:watch
 | Problem | Solution |
 |---------|----------|
 | Chrome mock not working | Ensure `chromeMock._reset()` in beforeEach |
-| Integration test fails | Check `.env.test` credentials |
+| Integration: `INVALID_AUTH_HEADER` on every test | `.env.test` holds a redacted token from an old script; rerun `npm run test:refresh-token -- <alias>` |
+| Integration: "access token ... expired or invalid" | `npm run test:refresh-token -- <alias>` (writes `SF_TEST_ORG` so later runs refresh themselves) |
+| Integration/live: `storage limit exceeded` | The org's data storage is full; free some (Setup > Storage Usage) |
+| Integration: E-I-013..016 skipped | `sf project deploy start -d test-metadata -o <alias>` |
+| Live: "No authorization information found" | Log in to the org with the alias (see Live Salesforce Orgs) |
 | Frontend test timeout | Check MockRouter patterns |
 | Mock not matching | Check URL pattern in MockRouter |
 | Vite server port conflict | Set `VITE_PORT=5175` env var |

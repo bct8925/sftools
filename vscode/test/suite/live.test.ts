@@ -115,7 +115,8 @@ describe('sftools in VS Code against live orgs', function () {
 
     after(async () => {
         // Leave the primary org as the default again
-        if (handleRequest) await setDefaultOrg(primary.username).catch(() => undefined);
+        if (handleRequest !== undefined)
+            await setDefaultOrg(primary.username).catch(() => undefined);
     });
 
     it('VS-L-001: the org list shows both orgs from the sf CLI', async () => {

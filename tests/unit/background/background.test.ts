@@ -36,6 +36,7 @@ vi.mock('../../../src/background/auth', () => ({
     refreshAccessToken: vi.fn(),
     isReplacedAccessToken: vi.fn().mockReturnValue(false),
     canReachTokenEndpoint: vi.fn(),
+    isTokenEndpointReachable: vi.fn(),
 }));
 
 vi.mock('../../../src/background/debug', () => ({
@@ -59,6 +60,7 @@ import {
     refreshAccessToken,
     isReplacedAccessToken,
     canReachTokenEndpoint,
+    isTokenEndpointReachable,
 } from '../../../src/background/auth';
 import { parseLightningUrl, findConnectionByDomain } from '../../../src/lib/background-utils';
 import { setDpopKeyStore } from '../../../src/background/dpop.testing';
@@ -149,6 +151,21 @@ describe('background service worker', () => {
             const res = await sendMessage({ type: 'checkProxyConnection' });
 
             expect(res).toMatchObject({ success: true, connected: true, httpPort: 8080 });
+        });
+
+        it('routes checkTokenEndpoint', async () => {
+            // Setup
+            vi.mocked(isTokenEndpointReachable).mockResolvedValue(false);
+
+            // Test
+            const res = await sendMessage({
+                type: 'checkTokenEndpoint',
+                loginDomain: 'https://login.salesforce.com',
+            });
+
+            // Asserts
+            expect(res).toEqual({ success: true, reachable: false });
+            expect(isTokenEndpointReachable).toHaveBeenCalledWith('https://login.salesforce.com');
         });
 
         it('routes getProxyInfo', async () => {

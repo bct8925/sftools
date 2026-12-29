@@ -51,7 +51,7 @@ Three test layers using [[Vitest]] as the unified runner: **unit tests** (jsdom 
 
 ### Frontend Tests (Vitest + Playwright)
 
-- Starts Vite dev server (port 5174) + headless Chromium
+- Starts Vite dev server (port 5174, or the next free one) + headless Chromium
 - Fresh page per test (`beforeEach`)
 - **MockRouter** intercepts Salesforce API calls in browser context
 - **Page Objects** provide semantic test methods
@@ -143,7 +143,7 @@ npm run test:integration            # Real API calls (needs .env.test)
 | Chrome mock not working | `chromeMock._reset()` in `beforeEach` |
 | Integration test fails | Check `.env.test` credentials |
 | Frontend test timeout | Check MockRouter URL patterns |
-| Vite port conflict | Set `VITE_PORT=5175` env var |
+| Vite port in use | Nothing to do: the run takes the next free port |
 
 ### Browser Test Details
 
@@ -151,7 +151,7 @@ The browser test environment (`vitest.config.browser.ts`) provides real browser 
 
 **Architecture:**
 - Vitest in browser mode using Playwright provider
-- Starts Vite dev server on port 5174 (configurable via `VITE_PORT`)
+- Starts Vite dev server on port 5174, or the next free one (`VITE_PORT` sets the preferred port)
 - Headless Chromium instance per test file
 - Fresh page per test via `beforeEach`
 

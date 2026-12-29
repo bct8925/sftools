@@ -37,7 +37,7 @@ confidence: high
 | `settings-utils.ts` | Settings storage | `getSettings`, `updateSettings` |
 | `events-utils.ts` | Event subscription | `parseChannel`, `formatEvent` |
 | `history-manager.ts` | Query/Apex history | `HistoryManager` class (history + favorites) |
-| `theme.ts` | Dark/light mode | `initTheme`, `setTheme`, `getTheme`, `onThemeChange` |
+| `theme.ts` | Dark/light mode | `initTheme`, `setTheme`, `getTheme`, `getEffectiveTheme`, `onThemeChange` |
 | `background-utils.ts` | Service worker helpers | `sendToBackground` |
 | `column-utils.ts` | Column manipulation | Column helpers for query results |
 | `csv-utils.ts` | CSV export | CSV formatting for export |

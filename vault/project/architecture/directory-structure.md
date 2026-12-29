@@ -63,7 +63,6 @@ sftools/
 │   ├── frontend/           # Playwright browser tests
 │   └── integration/        # Integration tests
 ├── scripts/                # Build and utility scripts
-├── openspec/               # OpenSpec change management
 └── test-metadata/          # Test fixtures
 ```
 

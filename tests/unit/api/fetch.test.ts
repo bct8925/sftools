@@ -12,6 +12,7 @@
  * - FE-U-013: Auth expiration handling - Triggers auth expired when response has authExpired flag
  * - FE-U-014 through FE-U-024: directFetch, auth expiration, proxy error handling
  * - FE-U-029 through FE-U-033: smartFetch() - Waits for the proxy status only while it is unknown
+ * - FE-U-034 through FE-U-035: smartFetch() - A held request keeps the connection it was made for
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -305,6 +306,56 @@ describe('fetch', () => {
 
             // Asserts
             expect(pageFetch).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe('smartFetch connection while a request is held', () => {
+        const originalRuntimeId = chrome.runtime.id;
+
+        beforeEach(() => {
+            (chrome.runtime as { id: string }).id = 'real-extension-id-abc123';
+            chrome.runtime.sendMessage.mockResolvedValue({ success: true, status: 200 });
+        });
+
+        afterEach(() => {
+            (chrome.runtime as { id: string }).id = originalRuntimeId;
+        });
+
+        it.each([
+            ['proxyFetch', true],
+            ['fetch', false],
+        ])('FE-U-034: %s keeps the connection it was made for', async (type, connected) => {
+            // Setup
+            authModule.setActiveConnection(createMockConnection({ id: 'first-conn' }));
+
+            // Test
+            const request = fetchModule.smartFetch('https://api.salesforce.com/test');
+            authModule.setActiveConnection(createMockConnection({ id: 'second-conn' }));
+            fetchModule.settleProxyStatus(connected);
+            await request;
+
+            // Asserts
+            expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+                expect.objectContaining({ type, connectionId: 'first-conn' })
+            );
+        });
+
+        it('FE-U-035: the retry after a proxy failure keeps it too', async () => {
+            // Setup
+            authModule.setActiveConnection(createMockConnection({ id: 'first-conn' }));
+            fetchModule.settleProxyStatus(true);
+            chrome.runtime.sendMessage.mockImplementationOnce(async () => {
+                authModule.setActiveConnection(createMockConnection({ id: 'second-conn' }));
+                return { success: false, status: 0, error: 'Proxy not connected' };
+            });
+
+            // Test
+            await fetchModule.smartFetch('https://api.salesforce.com/test');
+
+            // Asserts
+            expect(chrome.runtime.sendMessage).toHaveBeenLastCalledWith(
+                expect.objectContaining({ type: 'fetch', connectionId: 'first-conn' })
+            );
         });
     });
 

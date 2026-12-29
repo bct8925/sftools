@@ -93,9 +93,13 @@ export async function extensionFetch(
 /**
  * Fetch via native proxy (bypasses all CORS restrictions)
  */
-export async function proxyFetch(url: string, options: FetchOptions = {}): Promise<FetchResponse> {
+export async function proxyFetch(
+    url: string,
+    options: FetchOptions = {},
+    connectionId: string | null = null
+): Promise<FetchResponse> {
     if (typeof chrome !== 'undefined' && chrome.runtime) {
-        const connId = getActiveConnectionId();
+        const connId = connectionId || getActiveConnectionId();
         debugInfo('[proxyFetch]', options.method || 'GET', url);
 
         const response = (await chrome.runtime.sendMessage({
@@ -188,24 +192,28 @@ export async function smartFetch(url: string, options: FetchOptions = {}): Promi
         return extensionFetch(url, options);
     }
 
+    // The caller already built the URL and token, so keep their connection: the user can
+    // switch orgs while the request waits
+    const connectionId = getActiveConnectionId();
+
     if (!PROXY_CONNECTED) {
         await waitForProxyStatus();
     }
 
     if (PROXY_CONNECTED) {
         try {
-            const response = await proxyFetch(url, options);
+            const response = await proxyFetch(url, options, connectionId);
             if (isProxyConnectionError(response)) {
                 debugInfo('[smartFetch] Proxy connection error, falling back to extension fetch');
                 PROXY_CONNECTED = false;
-                return extensionFetch(url, options);
+                return extensionFetch(url, options, connectionId);
             }
             return response;
         } catch {
             debugInfo('[smartFetch] Proxy fetch threw, falling back to extension fetch');
             PROXY_CONNECTED = false;
-            return extensionFetch(url, options);
+            return extensionFetch(url, options, connectionId);
         }
     }
-    return extensionFetch(url, options);
+    return extensionFetch(url, options, connectionId);
 }

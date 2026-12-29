@@ -179,6 +179,7 @@ A page learns whether the proxy is connected from `ProxyProvider`'s `getProxyInf
 
 - `ProxyProvider` releases the requests through `settleProxyStatus(connected)`.
 - A page without a `ProxyProvider` must call `settleProxyStatus(false)` before its first request, or that request waits the full 2 seconds (see `src/pages/callback/callback.ts`).
+- A held request keeps the connection that was active when it was made, even if the user switches orgs during the wait.
 - VS Code and headless test mode never wait.
 
 ### salesforce.ts - High-Level API Operations

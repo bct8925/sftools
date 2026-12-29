@@ -12,7 +12,7 @@ import {
     getSessionType,
 } from '../../auth/auth';
 import { escapeHtml } from '../../lib/text-utils';
-import { smartFetch } from '../../api/fetch';
+import { settleProxyStatus, smartFetch } from '../../api/fetch';
 import type { SalesforceConnection, TokenType, UserInfo } from '../../types/salesforce';
 
 interface _PendingAuth {
@@ -32,6 +32,9 @@ interface TokenExchangeResponse {
 }
 
 const statusEl = document.getElementById('status')!;
+
+// No ProxyProvider looks up the proxy status on this page, so smartFetch must not wait for it
+settleProxyStatus(false);
 
 // Check for authorization code (code flow) in query params
 const queryParams = new URLSearchParams(window.location.search);

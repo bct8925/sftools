@@ -27,7 +27,7 @@ describe('startViteServer', () => {
         if (otherServer) await releasePort();
     });
 
-    it('uses the preferred port when it is free', async () => {
+    it('VS-U-001: uses the preferred port when it is free', async () => {
         // Setup
         const port = await occupyPort();
         await releasePort();
@@ -39,7 +39,7 @@ describe('startViteServer', () => {
         expect(viteServer.baseUrl).toBe(`http://localhost:${port}`);
     });
 
-    it('reports the port it really got when the preferred port is taken', async () => {
+    it('VS-U-002: reports the port it really got when the preferred port is taken', async () => {
         // Setup
         const takenPort = await occupyPort();
 
@@ -52,7 +52,7 @@ describe('startViteServer', () => {
         expect(await response.text()).toContain('/@vite/client');
     });
 
-    it('stops serving after close', async () => {
+    it('VS-U-003: stops serving after close', async () => {
         // Setup
         const { baseUrl, close } = await startViteServer(await occupyPort());
 

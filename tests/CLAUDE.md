@@ -80,7 +80,8 @@ tests/
 │   └── ...
 │
 ├── browser/                  # Vitest browser tests (Playwright)
-│   ├── setup.ts              # Vite server, browser lifecycle
+│   ├── global-setup.ts       # Vite + browser servers, once per run
+│   ├── setup.ts              # Browser context and page lifecycle
 │   ├── test-utils.ts         # Page object factories, navigation
 │   ├── types.ts              # Test configuration types
 │   ├── specs/                # Test files by feature
@@ -93,7 +94,8 @@ tests/
 │   │   ├── query-tab.page.ts
 │   │   └── ...
 │   ├── helpers/
-│   │   └── monaco-helpers.ts
+│   │   ├── monaco-helpers.ts
+│   │   └── vite-server.ts    # Starts Vite, reports the URL it really got
 │   └── services/
 │       ├── extension-loader.ts   # loadExtension() for the extension suite
 │       ├── headless-loader.ts
@@ -271,12 +273,16 @@ Frontend tests use **Vitest with Playwright** for browser automation:
 
 ```
 vitest.config.browser.ts
+    ├── global-setup.ts (once per run)
+    │   ├── Starts Vite dev server (port 5174, or the next free one)
+    │   └── Launches headless Chromium via Playwright
     └── setup.ts (beforeAll/afterAll)
-        ├── Starts Vite dev server (port 5174)
-        ├── Launches headless Chromium via Playwright
+        ├── Connects to the shared browser
         ├── Injects Chrome API mocks
         └── Creates fresh page per test (beforeEach)
 ```
+
+Runs on one machine can overlap (CI has several runners on one Mac). Each run starts its own Vite server, and `VITE_BASE_URL` holds the URL that server really got. Always load pages from `baseUrl` in the test context; never hard-code a port.
 
 ### Configuration
 
@@ -286,6 +292,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/browser/**/*.test.ts'],
+    globalSetup: ['tests/browser/global-setup.ts'],
     setupFiles: ['tests/browser/setup.ts'],
     testTimeout: 60000,
     pool: 'forks',
@@ -666,7 +673,7 @@ npm run test:frontend:watch
 | Live: "No authorization information found" | Log in to the org with the alias (see Live Salesforce Orgs) |
 | Frontend test timeout | Check MockRouter patterns |
 | Mock not matching | Check URL pattern in MockRouter |
-| Vite server port conflict | Set `VITE_PORT=5175` env var |
+| Vite server port in use | Nothing to do: the run takes the next free port. `VITE_PORT` changes the preferred port |
 | Extension suite: "Extension build not found" | Run `npm run build` (or `npm run test:extension`) |
 | Extension suite: CORS modal in the app | A Salesforce call wasn't mocked; the default route returns an empty result |
 | VS Code suite: renderer crashed (code 5) | Small `/dev/shm`; keep `--disable-dev-shm-usage` in `run-tests.mjs` |

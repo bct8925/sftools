@@ -7,66 +7,17 @@
  */
 
 import { chromium, BrowserServer } from 'playwright';
-import { spawn, ChildProcess } from 'child_process';
+import { startViteServer, ViteServer } from './helpers/vite-server';
 
-let viteProcess: ChildProcess | null = null;
+let viteServer: ViteServer | null = null;
 let browserServer: BrowserServer | null = null;
 
+// Preferred port only: Vite takes the next free one when another run holds it
 const VITE_PORT = parseInt(process.env.VITE_PORT || '5174');
 
-function startViteServer(): Promise<void> {
-    console.log(`Starting Vite dev server on port ${VITE_PORT}...`);
-
-    return new Promise((resolve, reject) => {
-        viteProcess = spawn('npx', ['vite', 'dev', '--port', String(VITE_PORT)], {
-            cwd: process.cwd(),
-            stdio: ['ignore', 'pipe', 'pipe'],
-            shell: true,
-        });
-
-        let serverReady = false;
-
-        const handleOutput = (data: Buffer) => {
-            const output = data.toString();
-            if (!serverReady && (output.includes('ready in') || output.includes('Local:'))) {
-                serverReady = true;
-                console.log('Vite dev server ready');
-                resolve();
-            }
-        };
-
-        viteProcess.stdout?.on('data', handleOutput);
-        viteProcess.stderr?.on('data', handleOutput);
-
-        viteProcess.on('error', err => {
-            reject(new Error(`Failed to start Vite server: ${err.message}`));
-        });
-
-        viteProcess.on('exit', code => {
-            if (!serverReady) {
-                reject(new Error(`Vite server exited unexpectedly with code ${code}`));
-            }
-        });
-
-        setTimeout(() => {
-            if (!serverReady) {
-                stopViteServer();
-                reject(new Error('Vite server startup timed out after 30 seconds'));
-            }
-        }, 30000);
-    });
-}
-
-function stopViteServer(): void {
-    if (viteProcess) {
-        console.log('Stopping Vite server...');
-        viteProcess.kill('SIGTERM');
-        viteProcess = null;
-    }
-}
-
 export async function setup() {
-    await startViteServer();
+    viteServer = await startViteServer(VITE_PORT);
+    console.log(`Vite dev server ready at ${viteServer.baseUrl}`);
 
     browserServer = await chromium.launchServer({
         headless: true,
@@ -87,7 +38,7 @@ export async function setup() {
 
     // Expose to worker processes via env vars
     process.env.BROWSER_WS_ENDPOINT = browserServer.wsEndpoint();
-    process.env.VITE_BASE_URL = `http://localhost:${VITE_PORT}`;
+    process.env.VITE_BASE_URL = viteServer.baseUrl;
 
     console.log('Browser server ready');
 }
@@ -97,5 +48,8 @@ export async function teardown() {
         await browserServer.close();
         browserServer = null;
     }
-    stopViteServer();
+    if (viteServer) {
+        await viteServer.close();
+        viteServer = null;
+    }
 }

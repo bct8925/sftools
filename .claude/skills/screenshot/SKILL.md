@@ -103,40 +103,13 @@ Use the script template below. Customize three sections:
 
 ```typescript
 import { chromium, type BrowserContext, type Page } from 'playwright';
-import { spawn, type ChildProcess } from 'child_process';
 import { mkdirSync } from 'fs';
 import { resolve } from 'path';
+import { startViteServer, type ViteServer } from './tests/browser/helpers/vite-server';
 
 const PROJECT_ROOT = '<PROJECT_ROOT>';
 const SCREENSHOT_DIR = resolve(PROJECT_ROOT, 'screenshots');
-const VITE_PORT = 5175;
-
-function startVite(): Promise<ChildProcess> {
-    return new Promise((resolve, reject) => {
-        const proc = spawn('npx', ['vite', 'dev', '--port', String(VITE_PORT)], {
-            cwd: PROJECT_ROOT,
-            stdio: ['ignore', 'pipe', 'pipe'],
-            shell: true,
-        });
-        let ready = false;
-        const onData = (data: Buffer) => {
-            const output = data.toString();
-            if (!ready && (output.includes('ready in') || output.includes('Local:'))) {
-                ready = true;
-                resolve(proc);
-            }
-        };
-        proc.stdout?.on('data', onData);
-        proc.stderr?.on('data', onData);
-        proc.on('error', err => reject(new Error(`Vite start failed: ${err.message}`)));
-        proc.on('exit', code => {
-            if (!ready) reject(new Error(`Vite exited with code ${code}`));
-        });
-        setTimeout(() => {
-            if (!ready) { proc.kill('SIGTERM'); reject(new Error('Vite startup timed out')); }
-        }, 30000);
-    });
-}
+const VITE_PORT = 5175; // Preferred only: load pages from viteServer.baseUrl
 
 function buildChromeMockScript(): string {
     const connection = {
@@ -310,13 +283,13 @@ async function setTheme(page: Page, theme: 'light' | 'dark') {
 // ---------------------------------------------------------------------------
 async function main() {
     mkdirSync(SCREENSHOT_DIR, { recursive: true });
-    let viteProc: ChildProcess | null = null;
+    let viteServer: ViteServer | null = null;
     let context: BrowserContext | null = null;
 
     try {
         console.log('Starting Vite dev server...');
-        viteProc = await startVite();
-        console.log('Vite ready');
+        viteServer = await startViteServer(VITE_PORT);
+        console.log(`Vite ready at ${viteServer.baseUrl}`);
 
         const browser = await chromium.launch({ headless: true });
         context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
@@ -324,7 +297,7 @@ async function main() {
         await context.addInitScript(buildChromeMockScript());
         await setupMockRoutes(context);
 
-        const baseUrl = `http://localhost:${VITE_PORT}`;
+        const { baseUrl } = viteServer;
         const page = await context.newPage();
 
         // CUSTOMIZE: Navigation and screenshots here
@@ -333,7 +306,7 @@ async function main() {
         await context.close();
         await browser.close();
     } finally {
-        if (viteProc) viteProc.kill('SIGTERM');
+        if (viteServer) await viteServer.close();
     }
 }
 
@@ -420,7 +393,7 @@ All screenshots verified and committed ✓
 
 6. **Mock data quality:** Use realistic Salesforce object/field names and types. Screenshots go into PRs.
 
-7. **Vite port:** Use `5175` to avoid conflict with the test server on `5174`.
+7. **Vite port:** `5175` is only the preferred port. Vite takes the next free one when it is in use, so always build URLs from `viteServer.baseUrl`.
 
 ### Schema Browser Selectors
 

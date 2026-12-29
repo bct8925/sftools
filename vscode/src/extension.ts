@@ -7,7 +7,7 @@ import { API_VERSION } from '../../src/api/constants';
 import { EDITOR_THEME_CHANGED, SF_CLI_ACCESS_TOKEN } from '../../src/platform/protocol';
 import { SalesforceBrowser, type OpenOrgSetting } from './browser';
 import { EditorServices } from './editor-services';
-import { createRequestHandler, type HostUi } from './handlers';
+import { createRequestHandler, type HostUi, type RequestHandler } from './handlers';
 import { HostHttp } from './http';
 import { OrgService } from './orgs';
 import { PanelManager } from './panel';
@@ -36,7 +36,15 @@ function orgLabel(org: SfOrg): string {
     return org.alias ? `${org.alias} (${org.username})` : org.username;
 }
 
-export function activate(context: vscode.ExtensionContext): void {
+/**
+ * Returned by activate() only when SFTOOLS_VSCODE_TEST=1 (set by vscode/test/run-tests.mjs), so
+ * the extension-host tests can send the messages a webview sends. Not an API for other extensions.
+ */
+export interface SftoolsTestApi {
+    handleRequest: RequestHandler;
+}
+
+export function activate(context: vscode.ExtensionContext): SftoolsTestApi | undefined {
     const cli = new SfCli(
         createSfExec(() => vscode.workspace.getConfiguration('sftools').get('sfPath', 'sf') || 'sf')
     );
@@ -157,7 +165,8 @@ export function activate(context: vscode.ExtensionContext): void {
         },
     };
 
-    panels.setRequestHandler(createRequestHandler({ storage, http, orgs, streaming, ui, editors }));
+    const handleRequest = createRequestHandler({ storage, http, orgs, streaming, ui, editors });
+    panels.setRequestHandler(handleRequest);
 
     const pickOrg = async (placeHolder: string): Promise<SfOrg | undefined> => {
         const list = await orgs.getOrgs();
@@ -299,6 +308,8 @@ export function activate(context: vscode.ExtensionContext): void {
     configWatcher.onDidCreate(onConfig);
     configWatcher.onDidDelete(onConfig);
     context.subscriptions.push(configWatcher);
+
+    return process.env.SFTOOLS_VSCODE_TEST === '1' ? { handleRequest } : undefined;
 }
 
 async function findObjectByKeyPrefix(

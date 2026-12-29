@@ -236,6 +236,7 @@ describe('REST API Tab Integration', () => {
                 { Name: accountName }
             );
             const accountId = createResult.body.id;
+            testData.track('Account', accountId); // cleanup if the DELETE below fails
 
             // Delete it
             const deleteResult = await salesforce.restRequest(

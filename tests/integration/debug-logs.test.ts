@@ -199,9 +199,8 @@ async function getDebugLogsSince(sinceISO: string): Promise<ApexLog[]> {
 async function getLogBody(logId: string): Promise<string> {
     const url = `${salesforce.instanceUrl}/services/data/v${API_VERSION}/tooling/sobjects/ApexLog/${logId}/Body`;
 
-    const response = await fetch(url, {
+    const response = await salesforce.fetch(url, {
         headers: {
-            Authorization: `Bearer ${salesforce.accessToken}`,
             Accept: 'text/plain',
         },
     });

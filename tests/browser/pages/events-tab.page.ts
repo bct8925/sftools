@@ -242,6 +242,7 @@ export class EventsTabPage extends BasePage {
                 );
                 return toast !== null;
             },
+            undefined,
             { timeout: 10000 }
         );
     }

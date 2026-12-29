@@ -11,6 +11,8 @@ interface ExtensionLoadResult {
 export interface LoadExtensionOptions {
     /** Directory holding manifest.json (default: the project root) */
     extensionPath?: string;
+    /** Browser profile directory (default: a temporary one Playwright manages) */
+    userDataDir?: string;
     /**
      * Run headless (default: true unless SFTOOLS_HEADED=1).
      * Headless uses Chromium's new headless mode, which loads extensions;
@@ -33,7 +35,7 @@ export async function loadExtension(
     // channel 'chromium' selects the full Chromium build, whose headless mode is
     // the "new" headless (a real browser without a window) and supports extensions.
     // Without it, headless: true would use chromium-headless-shell, which can't load them.
-    const context = await chromium.launchPersistentContext('', {
+    const context = await chromium.launchPersistentContext(options.userDataDir ?? '', {
         channel: 'chromium',
         headless,
         args: [

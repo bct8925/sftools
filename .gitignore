@@ -27,3 +27,6 @@ vault/.obsidian/workspace-mobile.json
 *.vsix
 
 .sf/
+
+# Graphify knowledge graph (local, rebuilt with `graphify update .`)
+graphify-out/

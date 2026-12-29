@@ -13,8 +13,7 @@
 
 import { afterAll } from 'vitest';
 import { config } from 'dotenv';
-import { getOrgAuth } from '../../scripts/lib/sf-org-auth.js';
-import { API_VERSION, tokenHelp } from './token-help.js';
+import { API_VERSION, getMatchingOrgAuth, tokenHelp } from './token-help.js';
 
 // Load environment variables from .env.test (values set by global-setup win)
 config({ path: '.env.test', quiet: true });
@@ -38,12 +37,7 @@ let refreshed = false;
 function refreshAccessToken(): boolean {
     if (!orgAlias || refreshed) return false;
     refreshed = true;
-    const auth = getOrgAuth(orgAlias);
-    if (auth.instanceUrl !== instanceUrl) {
-        throw new Error(
-            `SF_TEST_ORG (${orgAlias}) points at ${auth.instanceUrl}, not SF_INSTANCE_URL (${instanceUrl}).\n${tokenHelp(orgAlias)}`
-        );
-    }
+    const auth = getMatchingOrgAuth(orgAlias, instanceUrl);
     accessToken = auth.accessToken;
     salesforce.accessToken = auth.accessToken;
     return true;
@@ -59,9 +53,11 @@ async function authFetch(url: string, init: RequestInit = {}): Promise<Response>
                 Authorization: `Bearer ${accessToken}`,
             },
         });
+    const sentToken = accessToken;
     let response = await send();
     if (response.status === 401) {
-        if (refreshAccessToken()) {
+        // A parallel request may have refreshed the token while this one was in flight
+        if (accessToken !== sentToken || refreshAccessToken()) {
             response = await send();
         }
         if (response.status === 401) {

@@ -12,9 +12,8 @@
  */
 
 import { config } from 'dotenv';
-import { writeFileSync } from 'node:fs';
-import { getOrgAuth } from '../../scripts/lib/sf-org-auth.js';
-import { API_VERSION, tokenHelp } from './token-help.js';
+import { writeTestEnv } from '../../scripts/lib/test-env.js';
+import { API_VERSION, getMatchingOrgAuth, tokenHelp } from './token-help.js';
 
 async function getLimits(instanceUrl: string, accessToken: string): Promise<Response> {
     return fetch(`${instanceUrl}/services/data/v${API_VERSION}/limits`, {
@@ -30,7 +29,7 @@ export default async function setup(): Promise<void> {
     let instanceUrl = process.env.SF_INSTANCE_URL?.replace(/\/$/, '');
 
     if ((!accessToken || !instanceUrl) && orgAlias) {
-        ({ accessToken, instanceUrl } = getOrgAuth(orgAlias));
+        ({ accessToken, instanceUrl } = getMatchingOrgAuth(orgAlias, instanceUrl));
     }
     if (!accessToken || !instanceUrl) {
         throw new Error(`Missing SF_ACCESS_TOKEN / SF_INSTANCE_URL.\n${tokenHelp(orgAlias)}`);
@@ -40,12 +39,8 @@ export default async function setup(): Promise<void> {
 
     if (response.status === 401 && orgAlias) {
         console.log(`[integration] Access token rejected; refreshing through sf (${orgAlias})...`);
-        ({ accessToken, instanceUrl } = getOrgAuth(orgAlias));
-        writeFileSync(
-            '.env.test',
-            `SF_ACCESS_TOKEN=${accessToken}\nSF_INSTANCE_URL=${instanceUrl}\nSF_TEST_ORG=${orgAlias}\n`,
-            { encoding: 'utf-8', mode: 0o600 }
-        );
+        ({ accessToken } = getMatchingOrgAuth(orgAlias, instanceUrl));
+        writeTestEnv({ accessToken, instanceUrl, orgAlias });
         response = await getLimits(instanceUrl, accessToken);
     }
     if (response.status === 401) {

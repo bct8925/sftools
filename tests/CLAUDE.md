@@ -540,9 +540,9 @@ rm /tmp/org1.url /tmp/org2.url
 | `sftools-test` | Integration suite, both live modes (primary org) | `npm run test:refresh-token -- <alias>`, `SFTOOLS_LIVE_ORG` |
 | `sftools-test-2` | Org-switching tests in both live modes | `SFTOOLS_LIVE_ORG_2` (`""` skips the extension switch test) |
 
-Get an auth URL from an existing login with `sf org display -o <alias> --verbose --json`
-(`sfdxAuthUrl`). Tokens never go into the repo: `.env.test` is gitignored, and the live modes read
-tokens from `sf` at run time.
+Get an auth URL from an existing login with `sf org auth show-sfdx-auth-url --target-org <alias> --json`
+(`.result.sfdxAuthUrl`); current sf CLIs redact it in `sf org display --verbose`. Tokens never go into the
+repo: `.env.test` is gitignored, and the live modes read tokens from `sf` at run time.
 
 ### Extension live mode (`npm run test:extension:live`)
 

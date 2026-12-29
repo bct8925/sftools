@@ -10,6 +10,9 @@
  * sf CLI orgs are stored in chrome.storage.local and requests reach Salesforce.
  */
 
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import type { BrowserContext, Page, Worker } from 'playwright';
 import { beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import {
@@ -33,6 +36,7 @@ let currentPage: Page | null = null;
 let pageErrors: Error[] = [];
 let liveOrgs: { primary: LiveOrg; second: LiveOrg | null } | null = null;
 let cleanupLiveDir: (() => void) | null = null;
+let userDataDir = '';
 /** Live mode: hosts whose requests failed at the network level (e.g. blocked by a firewall) */
 const failedHosts = new Map<string, string>();
 
@@ -46,6 +50,8 @@ export interface ExtensionTestContext {
     pageErrors: Error[];
     /** Live mode only: the orgs whose connections are stored in the extension */
     liveOrgs: { primary: LiveOrg; second: LiveOrg | null } | null;
+    /** Live mode only: the browser profile, where native messaging hosts can be installed */
+    userDataDir: string;
 }
 
 /**
@@ -63,6 +69,7 @@ export function getExtensionContext(): ExtensionTestContext {
         salesforce,
         pageErrors,
         liveOrgs,
+        userDataDir,
     };
 }
 
@@ -90,7 +97,8 @@ async function setupLive(): Promise<void> {
 
     const live = prepareLiveExtensionDir();
     cleanupLiveDir = live.cleanup;
-    const loaded = await loadExtension({ extensionPath: live.dir });
+    userDataDir = mkdtempSync(path.join(tmpdir(), 'sftools-live-profile-'));
+    const loaded = await loadExtension({ extensionPath: live.dir, userDataDir });
     context = loaded.context;
     serviceWorker = loaded.serviceWorker;
     extensionId = loaded.extensionId;
@@ -129,6 +137,10 @@ afterAll(async () => {
     }
     cleanupLiveDir?.();
     cleanupLiveDir = null;
+    if (userDataDir) {
+        rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+        userDataDir = '';
+    }
 });
 
 beforeEach(async () => {

@@ -107,7 +107,7 @@ tests/
 │   ├── test-utils.ts         # openApp, openRecord, setupMocks, page objects
 │   ├── live-org.ts           # Live mode: orgs from sf, manifest copy with host access
 │   ├── specs/                # app-shell, query, record, rest-api, settings (mocked)
-│   └── live/                 # SFTOOLS_LIVE=1 only: live-org, org-switch
+│   └── live/                 # SFTOOLS_LIVE=1 only: live-org, org-switch, proxy, sign-in
 │
 └── shared/                   # Shared mock infrastructure
     └── mocks/
@@ -567,6 +567,18 @@ includes `specs/`, so `npm run test:extension` stays offline). `setup.ts` then:
 | X-L-003 | Record viewer opens an Account the test created | 1 Account `sftools live <ts>`, deleted in `afterAll` |
 | X-L-004 | REST tab `GET /services/data/v62.0/limits` | none |
 | X-L-005 | Switch org in the header dropdown; next query hits the other org; persisted after reload | none |
+| X-L-006 | Page opened on a stopped service worker: session check and query go through the real proxy | none |
+| X-L-007 | Same for the record viewer | none |
+| X-L-008 | A proxy that never answers holds requests for 2 s, then they go directly | none |
+| X-L-009 | Proxy turned on but not installed: requests go directly at once | none |
+| X-L-010 | A request held during an org switch reports the org it was made for | none |
+| X-L-011 | DPoP sign-in opens Salesforce's login page with the code flow (stops there) | none |
+| X-L-012 | Token endpoint blocked: Legacy offer, then the implicit flow (block simulated with a route) | none |
+| X-L-013 | Callback page saves a connection from a real token without waiting for the proxy status | none |
+
+The proxy tests (X-L-006..010) need `npm --prefix sftools-proxy ci`. They install the native host only in
+the test's temporary browser profile (`live/native-host.ts`), so your own proxy install isn't touched.
+"Through the proxy" is checked by the browser itself sending no request to Salesforce.
 
 ### VS Code live mode (`npm run test:vscode:live`)
 
@@ -591,7 +603,8 @@ token handling and HTTP are real; the webview-to-host channel is covered by the 
 
 The sandbox firewall used to develop these allows the orgs' `*.develop.my.salesforce.com` and
 `*.develop.lightning.force.com` hosts, `login.salesforce.com` and `api.pubsub.salesforce.com`. Everything the
-current live tests call is on the `*.my.salesforce.com` instance host. Features that would need other hosts
+current live tests call is on the `*.my.salesforce.com` instance host, except the sign-in tests
+(X-L-011, X-L-012), which open `login.salesforce.com`. Features that would need other hosts
 (file downloads on `*.file.force.com`, Setup pages on `*.my.salesforce-setup.com`) aren't covered by the
 live tests.
 

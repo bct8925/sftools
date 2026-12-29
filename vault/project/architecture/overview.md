@@ -123,7 +123,6 @@ All 7 tabs render simultaneously (hidden when inactive) for state preservation:
 > [!note] HomeScreen Navigation
 > A tile-based HomeScreen (`src/components/home-screen/HomeScreen.tsx`) serves as the navigation hub. Navigating to a tab sets it active; the Home button returns to the tile grid. ConnectionSelector is a header-level dropdown for switching orgs.
 
-- Uses OpenSpec workflow for spec-driven development
 - Follows Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`)
 - CSS Modules for component-scoped styling, CSS variables for theming
 - All tabs rendered simultaneously (hidden when inactive) for state preservation

@@ -124,6 +124,10 @@ function ConnectionManager() {
 - If no active connection, auto-selects the most recently used connection
 - Handles both initial load and cross-tab sync scenarios
 
+### Session Check on Open
+
+After the connections load, `ConnectionProvider` makes one request to validate the session. It first awaits `waitForProxyStatus()` (`src/api/fetch.ts`) so the request goes through the proxy when it is connected. Loading connections does not wait.
+
 ### Storage Sync
 
 ConnectionContext syncs with Chrome storage across tabs:
@@ -211,16 +215,14 @@ function ThemeToggle() {
 
 ### System Theme Detection
 
-ThemeContext listens for system preference changes:
+`lib/theme.ts` owns the theme and every listener that can change it (storage, system preference, VS Code). ThemeContext only subscribes to it, so don't add listeners here:
 
 ```typescript
-useEffect(() => {
-  const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-  const handleChange = () => updateEffectiveTheme();
-  mediaQuery.addEventListener('change', handleChange);
-  return () => mediaQuery.removeEventListener('change', handleChange);
-}, []);
+const theme = useSyncExternalStore(onThemeChange, getTheme);
+const effectiveTheme = useSyncExternalStore(onThemeChange, getEffectiveTheme);
 ```
+
+The page entry point must call `initTheme()`; the provider doesn't.
 
 ## ProxyContext
 

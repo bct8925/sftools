@@ -8,6 +8,7 @@ export class DataImportTabPage extends BasePage {
     readonly csvSection: Locator;
     readonly browseBtn: Locator;
     readonly executeBtn: Locator;
+    readonly results: Locator;
 
     constructor(page: Page) {
         super(page);
@@ -18,6 +19,7 @@ export class DataImportTabPage extends BasePage {
         this.csvSection = page.locator('[data-testid="data-import-csv-section"]');
         this.browseBtn = page.locator('[data-testid="data-import-browse-btn"]');
         this.executeBtn = page.locator('[data-testid="data-import-execute-btn"]');
+        this.results = page.locator('[data-testid="data-import-results"]');
     }
 
     /**
@@ -65,5 +67,22 @@ export class DataImportTabPage extends BasePage {
      */
     async isExecuteButtonDisabled(): Promise<boolean> {
         return this.executeBtn.isDisabled();
+    }
+
+    async selectObject(name: string): Promise<void> {
+        await this.tabContent.getByPlaceholder('Search objects...').fill(name);
+        await this.tabContent.locator('li', { hasText: name }).click();
+    }
+
+    async uploadCsv(content: string): Promise<void> {
+        await this.csvSection.locator('input[type="file"]').setInputFiles({
+            name: 'rows.csv',
+            mimeType: 'text/csv',
+            buffer: Buffer.from(content),
+        });
+    }
+
+    async setJobSize(rows: number): Promise<void> {
+        await this.tabContent.locator('#batch-size').fill(String(rows));
     }
 }

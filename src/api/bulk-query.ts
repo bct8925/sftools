@@ -1,6 +1,7 @@
 // Bulk Query API v2 - Functions for large data exports
 
 import { countCsvDataRows, stripCsvHeader } from '../lib/csv-parse';
+import { ConnectionRun } from './connection-run';
 import { API_VERSION } from './constants';
 import { salesforceRequest } from './salesforce-request';
 
@@ -26,11 +27,14 @@ interface ResultPagesResponse {
  */
 export async function createBulkQueryJob(
     soql: string,
-    includeDeleted = false
+    includeDeleted = false,
+    run?: ConnectionRun
 ): Promise<BulkQueryJob> {
     const response = await salesforceRequest<BulkQueryJob>(
         `/services/data/v${API_VERSION}/jobs/query`,
         {
+            run,
+            keepLateAnswer: true,
             method: 'POST',
             body: JSON.stringify({
                 operation: includeDeleted ? 'queryAll' : 'query',
@@ -47,9 +51,13 @@ export async function createBulkQueryJob(
 /**
  * Get the status of a Bulk API v2 query job
  */
-export async function getBulkQueryJobStatus(jobId: string): Promise<BulkQueryJob> {
+export async function getBulkQueryJobStatus(
+    jobId: string,
+    run?: ConnectionRun
+): Promise<BulkQueryJob> {
     const response = await salesforceRequest<BulkQueryJob>(
-        `/services/data/v${API_VERSION}/jobs/query/${jobId}`
+        `/services/data/v${API_VERSION}/jobs/query/${jobId}`,
+        { run }
     );
     if (!response.json) {
         throw new Error(`No job status returned for job ${jobId}`);
@@ -62,14 +70,14 @@ export async function getBulkQueryJobStatus(jobId: string): Promise<BulkQueryJob
  * Sequentially paginates through the /resultPages endpoint, which returns
  * locators in the JSON response body (works through CORS unlike Sforce-Locator header).
  */
-async function getAllResultPageUrls(jobId: string): Promise<string[]> {
+async function getAllResultPageUrls(jobId: string, run: ConnectionRun): Promise<string[]> {
     const urls: string[] = [];
     let nextUrl: string | undefined =
         `/services/data/v${API_VERSION}/jobs/query/${jobId}/resultPages`;
 
     while (nextUrl) {
         const response: { json: ResultPagesResponse | null } =
-            await salesforceRequest<ResultPagesResponse>(nextUrl);
+            await salesforceRequest<ResultPagesResponse>(nextUrl, { run });
         if (!response.json || !Array.isArray(response.json.resultChunks)) {
             throw new Error(`Unexpected response from resultPages endpoint for job ${jobId}`);
         }
@@ -94,9 +102,10 @@ async function getAllResultPageUrls(jobId: string): Promise<string[]> {
  */
 export async function getBulkQueryResults(
     jobId: string,
-    onChunkProgress?: (totalRows: number) => void
+    onChunkProgress?: (totalRows: number) => void,
+    run = new ConnectionRun()
 ): Promise<string> {
-    const resultUrls = await getAllResultPageUrls(jobId);
+    const resultUrls = await getAllResultPageUrls(jobId, run);
 
     if (resultUrls.length === 0) {
         return '';
@@ -109,9 +118,12 @@ export async function getBulkQueryResults(
         const response = await salesforceRequest(url, {
             headers: { Accept: 'text/csv' },
             responseType: 'text',
+            run,
         });
         return response.text ?? '';
     });
+    // The loop below reports the first failure; the others must not go unhandled
+    fetchPromises.forEach(page => page.catch(() => {}));
 
     const chunks: string[] = [];
     let totalRows = 0;
@@ -137,8 +149,9 @@ export async function getBulkQueryResults(
 /**
  * Abort a Bulk API v2 query job
  */
-export async function abortBulkQueryJob(jobId: string): Promise<void> {
+export async function abortBulkQueryJob(jobId: string, run?: ConnectionRun): Promise<void> {
     await salesforceRequest(`/services/data/v${API_VERSION}/jobs/query/${jobId}`, {
+        run,
         method: 'PATCH',
         body: JSON.stringify({ state: 'Aborted' }),
     });
@@ -147,29 +160,51 @@ export async function abortBulkQueryJob(jobId: string): Promise<void> {
 /**
  * Execute a bulk query export with polling
  * Handles job creation, polling, and result retrieval
+ * Switching org stops the export and aborts its Bulk Job
  */
 export async function executeBulkQueryExport(
     soql: string,
     onProgress?: (state: string, recordCount?: number, totalRecords?: number) => void,
     includeDeleted = false
 ): Promise<string> {
+    const run = new ConnectionRun();
     onProgress?.('Creating job...');
-    const job = await createBulkQueryJob(soql, includeDeleted);
-    const jobId = job.id;
+    const job = await createBulkQueryJob(soql, includeDeleted, run);
 
+    try {
+        return await downloadWhenComplete(job.id, run, onProgress);
+    } catch (error) {
+        if (run.isStopped) {
+            await abortBulkQueryJob(job.id, run.forCleanup()).catch(() => {
+                /* ignore */
+            });
+        }
+        throw error;
+    }
+}
+
+async function downloadWhenComplete(
+    jobId: string,
+    run: ConnectionRun,
+    onProgress?: (state: string, recordCount?: number, totalRecords?: number) => void
+): Promise<string> {
     const pollInterval = 2000;
     const maxAttempts = 150;
     let attempts = 0;
 
     while (attempts < maxAttempts) {
-        const status = await getBulkQueryJobStatus(jobId);
+        const status = await getBulkQueryJobStatus(jobId, run);
         onProgress?.(status.state, status.numberRecordsProcessed || 0);
 
         if (status.state === 'JobComplete') {
             const totalRecords = status.numberRecordsProcessed || 0;
-            return getBulkQueryResults(jobId, rowsDownloaded => {
-                onProgress?.('Downloading', rowsDownloaded, totalRecords);
-            });
+            return getBulkQueryResults(
+                jobId,
+                rowsDownloaded => {
+                    onProgress?.('Downloading', rowsDownloaded, totalRecords);
+                },
+                run
+            );
         }
 
         if (status.state === 'Failed' || status.state === 'Aborted') {
@@ -182,7 +217,7 @@ export async function executeBulkQueryExport(
         attempts++;
     }
 
-    await abortBulkQueryJob(jobId).catch(() => {
+    await abortBulkQueryJob(jobId, run.forCleanup()).catch(() => {
         /* ignore */
     });
     throw new Error('Bulk query timed out');

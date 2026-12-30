@@ -112,7 +112,8 @@ describe('bulk-query', () => {
             expect(salesforceRequest).toHaveBeenCalledTimes(2);
             expect(salesforceRequest).toHaveBeenNthCalledWith(
                 1,
-                expect.stringContaining('/resultPages')
+                expect.stringContaining('/resultPages'),
+                { run: expect.anything() }
             );
             expect(salesforceRequest).toHaveBeenNthCalledWith(
                 2,
@@ -155,7 +156,8 @@ describe('bulk-query', () => {
                 2,
                 expect.stringContaining(
                     '/services/data/v62.0/jobs/query/job-123/resultPages?locator=next1'
-                )
+                ),
+                { run: expect.anything() }
             );
         });
 

@@ -1,12 +1,8 @@
 // Salesforce REST API request wrapper
 
-import {
-    getAuthorizationHeader,
-    getInstanceUrl,
-    getActiveConnectionId,
-    triggerAuthExpired,
-} from '../auth/auth';
-import { smartFetch, type FetchResponse } from './fetch';
+import { triggerAuthExpired } from '../auth/auth';
+import { ConnectionRun } from './connection-run';
+import type { FetchResponse } from './fetch';
 import { isCorsError, showCorsErrorModal } from './cors-detection';
 
 // --- Types ---
@@ -17,6 +13,10 @@ interface SalesforceRequestOptions {
     body?: string;
     params?: Record<string, string>;
     responseType?: 'json' | 'text';
+    /** The run this request is a step of. A request on its own is a run of one. */
+    run?: ConnectionRun;
+    /** Return a successful answer even if the run stopped meanwhile, to learn what to undo */
+    keepLateAnswer?: boolean;
 }
 
 export interface SalesforceResponse<T = unknown> extends FetchResponse {
@@ -37,11 +37,10 @@ export async function salesforceRequest<T = unknown>(
     endpoint: string,
     options: SalesforceRequestOptions = {}
 ): Promise<SalesforceResponse<T>> {
-    const url = `${getInstanceUrl()}${endpoint}`;
-    const response = await smartFetch(url, {
+    const run = options.run ?? new ConnectionRun();
+    const response = await run.send(endpoint, {
         method: options.method || 'GET',
         headers: {
-            Authorization: getAuthorizationHeader(),
             'Content-Type': 'application/json',
             Accept: 'application/json',
             ...options.headers,
@@ -61,9 +60,9 @@ export async function salesforceRequest<T = unknown>(
         // Check for 401 Unauthorized (session expired)
         if (response.status === 401 && !response.authExpired) {
             // Trigger auth expiration flow (proxy requests don't set authExpired flag)
-            const connectionId = getActiveConnectionId();
-            triggerAuthExpired(connectionId || undefined, 'Session expired');
+            triggerAuthExpired(run.connectionId || undefined, 'Session expired');
         }
+        run.assertActive();
 
         // Use response.error if available (e.g., from auth expiration), otherwise parse response data
         if (response.error) {
@@ -84,6 +83,10 @@ export async function salesforceRequest<T = unknown>(
         }
         const errorMessage = Array.isArray(error) ? error[0]?.message : error.message;
         throw new Error(errorMessage || 'Request failed');
+    }
+
+    if (!options.keepLateAnswer) {
+        run.assertActive();
     }
 
     if (options.responseType === 'text') {

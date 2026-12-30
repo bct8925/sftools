@@ -2,6 +2,7 @@ import { useCallback, useRef } from 'react';
 import { useConnection } from '../../contexts/ConnectionContext';
 import { flattenColumnMetadata, type QueryColumn } from '../../lib/column-utils';
 import { executeQueryWithColumns, fetchQueryMore, getObjectDescribe } from '../../api/salesforce';
+import { ConnectionRun, isStoppedRead } from '../../api/connection-run';
 import type { FieldDescribe, SObject } from '../../types/salesforce';
 import { useToast } from '../../contexts/ToastContext';
 import {
@@ -61,6 +62,8 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
     labelRef.current = activeConnection?.label ?? '';
     const toast = useToast();
     const activeToastRef = useRef<string | null>(null);
+    // The newest run of each tab, which owns that tab's loading state
+    const latestRunsRef = useRef(new Map<string, ConnectionRun>());
 
     // Check if query results are editable
     const isEditable = useCallback((columns: QueryColumn[], objectName: string | null): boolean => {
@@ -98,14 +101,18 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
             if (activeToastRef.current) {
                 toast.dismiss(activeToastRef.current);
             }
-            activeToastRef.current = toast.show('Loading...', 'loading');
+            const toastId = toast.show('Loading...', 'loading');
+            activeToastRef.current = toastId;
+            const run = new ConnectionRun();
+            latestRunsRef.current.set(tabId, run);
             const connection = getRequestConnection(labelRef.current);
 
             try {
                 const result = await executeQueryWithColumns(
                     query,
                     options.useToolingApi,
-                    options.includeDeleted
+                    options.includeDeleted,
+                    run
                 );
 
                 // Process columns
@@ -124,7 +131,7 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
                 let fieldDescribe: Record<string, FieldDescribe> | null = null;
                 if (canEdit && result.entityName) {
                     try {
-                        const describe = await getObjectDescribe(result.entityName);
+                        const describe = await getObjectDescribe(result.entityName, false, run);
                         fieldDescribe = {};
                         for (const field of describe.fields) {
                             fieldDescribe[field.name] = field;
@@ -133,6 +140,9 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
                         // Failed to get metadata, disable editing
                     }
                 }
+
+                // The catch above also swallows a stopped run
+                run.assertActive();
 
                 options.setResults(tabId, {
                     records: result.records,
@@ -158,6 +168,11 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
                     totalSize: result.totalSize,
                 };
             } catch (error) {
+                if (isStoppedRead(error)) {
+                    toast.dismiss(toastId);
+                    if (latestRunsRef.current.get(tabId) === run) options.setLoading(tabId, false);
+                    return { success: false };
+                }
                 options.setError(tabId, (error as Error).message);
                 toast.update(activeToastRef.current!, 'Error', 'error');
                 activeToastRef.current = null;
@@ -243,8 +258,12 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
                 });
 
                 toast.dismiss(id);
-            } catch {
+            } catch (error) {
                 options.setLoadingMore(tabId, false);
+                if (isStoppedRead(error)) {
+                    toast.dismiss(id);
+                    return;
+                }
                 toast.update(id, 'Error loading more', 'error');
             }
         },

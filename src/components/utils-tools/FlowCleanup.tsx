@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import { useConnection } from '../../contexts/ConnectionContext';
 import { searchFlows, getFlowVersions, deleteInactiveFlowVersions } from '../../api/salesforce';
+import { isStoppedRead } from '../../api/connection-run';
 import type { SObject } from '../../types/salesforce';
 import { SearchBox, type SearchBoxRenderData } from './SearchBox';
 import sharedStyles from './utils-tools.module.css';
@@ -59,6 +60,7 @@ export function FlowCleanup() {
             setShowVersions(true);
             setStatus(null);
         } catch (error) {
+            if (isStoppedRead(error)) return;
             setStatus({ type: 'error', message: (error as Error).message });
             setShowVersions(false);
         }

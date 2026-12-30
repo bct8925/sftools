@@ -5,6 +5,7 @@ import { ButtonIcon } from '../button-icon/ButtonIcon';
 import { CollapseChevron } from '../collapse-chevron/CollapseChevron';
 import { useToast } from '../../contexts/ToastContext';
 import { publishPlatformEvent } from '../../api/salesforce';
+import { ConnectionSwitchedError } from '../../api/connection-run';
 import styles from './EventsTab.module.css';
 
 interface EventPublisherProps {
@@ -63,7 +64,8 @@ export function EventPublisher({ platformEvents, onPublishSuccess, onError }: Ev
         } catch (err) {
             console.error('Publish error:', err);
             toast.update(id, 'Error', 'error');
-            onError?.('Publish error');
+            // A stopped publish says which org to check
+            onError?.(err instanceof ConnectionSwitchedError ? err.message : 'Publish error');
         } finally {
             setIsPublishing(false);
         }

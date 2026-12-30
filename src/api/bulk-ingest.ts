@@ -9,6 +9,7 @@ import type {
     DataImportStatus,
 } from '../types/salesforce';
 import { countCsvDataRows, stripCsvHeader } from '../lib/csv-parse';
+import { ConnectionRun } from './connection-run';
 import { API_VERSION } from './constants';
 import { salesforceRequest } from './salesforce-request';
 
@@ -19,11 +20,14 @@ import { salesforceRequest } from './salesforce-request';
 /**
  * Create a Bulk API v2 ingest job
  */
-export async function createBulkIngestJob(config: {
-    object: string;
-    operation: BulkIngestOperation;
-    externalIdFieldName?: string;
-}): Promise<BulkIngestJob> {
+export async function createBulkIngestJob(
+    config: {
+        object: string;
+        operation: BulkIngestOperation;
+        externalIdFieldName?: string;
+    },
+    run?: ConnectionRun
+): Promise<BulkIngestJob> {
     const body: Record<string, string> = {
         object: config.object,
         operation: config.operation,
@@ -37,6 +41,8 @@ export async function createBulkIngestJob(config: {
     const response = await salesforceRequest<BulkIngestJob>(
         `/services/data/v${API_VERSION}/jobs/ingest`,
         {
+            run,
+            keepLateAnswer: true,
             method: 'POST',
             body: JSON.stringify(body),
         }
@@ -50,8 +56,13 @@ export async function createBulkIngestJob(config: {
 /**
  * Upload CSV data to a Bulk API v2 ingest job.
  */
-export async function uploadBulkIngestData(contentUrl: string, csvData: string): Promise<void> {
+export async function uploadBulkIngestData(
+    contentUrl: string,
+    csvData: string,
+    run?: ConnectionRun
+): Promise<void> {
     await salesforceRequest(`/${contentUrl}`, {
+        run,
         method: 'PUT',
         headers: {
             'Content-Type': 'text/csv',
@@ -65,10 +76,14 @@ export async function uploadBulkIngestData(contentUrl: string, csvData: string):
 /**
  * Close a Bulk API v2 ingest job (marks upload as complete, begins processing)
  */
-export async function closeBulkIngestJob(jobId: string): Promise<BulkIngestJob> {
+export async function closeBulkIngestJob(
+    jobId: string,
+    run?: ConnectionRun
+): Promise<BulkIngestJob> {
     const response = await salesforceRequest<BulkIngestJob>(
         `/services/data/v${API_VERSION}/jobs/ingest/${jobId}`,
         {
+            run,
             method: 'PATCH',
             body: JSON.stringify({ state: 'UploadComplete' }),
         }
@@ -82,9 +97,13 @@ export async function closeBulkIngestJob(jobId: string): Promise<BulkIngestJob> 
 /**
  * Get the status of a Bulk API v2 ingest job
  */
-export async function getBulkIngestJobStatus(jobId: string): Promise<BulkIngestJob> {
+export async function getBulkIngestJobStatus(
+    jobId: string,
+    run?: ConnectionRun
+): Promise<BulkIngestJob> {
     const response = await salesforceRequest<BulkIngestJob>(
-        `/services/data/v${API_VERSION}/jobs/ingest/${jobId}`
+        `/services/data/v${API_VERSION}/jobs/ingest/${jobId}`,
+        { run }
     );
     // salesforceRequest lets a 404 through, with an error list for a body
     if (!response.json?.state) {
@@ -96,30 +115,44 @@ export async function getBulkIngestJobStatus(jobId: string): Promise<BulkIngestJ
 /**
  * Get the success result CSV for a completed Bulk API v2 ingest job.
  */
-export async function getBulkIngestSuccessResults(jobId: string): Promise<string> {
-    return fetchResultCsv(jobId, 'successfulResults');
+export async function getBulkIngestSuccessResults(
+    jobId: string,
+    run?: ConnectionRun
+): Promise<string> {
+    return fetchResultCsv(jobId, 'successfulResults', run);
 }
 
 /**
  * Get the failure result CSV for a completed Bulk API v2 ingest job
  */
-export async function getBulkIngestFailedResults(jobId: string): Promise<string> {
-    return fetchResultCsv(jobId, 'failedResults');
+export async function getBulkIngestFailedResults(
+    jobId: string,
+    run?: ConnectionRun
+): Promise<string> {
+    return fetchResultCsv(jobId, 'failedResults', run);
 }
 
 /**
  * Get the unprocessed record CSV for a completed Bulk API v2 ingest job
  */
-export async function getBulkIngestUnprocessedResults(jobId: string): Promise<string> {
-    return fetchResultCsv(jobId, 'unprocessedrecords');
+export async function getBulkIngestUnprocessedResults(
+    jobId: string,
+    run?: ConnectionRun
+): Promise<string> {
+    return fetchResultCsv(jobId, 'unprocessedrecords', run);
 }
 
-async function fetchResultCsv(jobId: string, endpoint: string): Promise<string> {
+async function fetchResultCsv(
+    jobId: string,
+    endpoint: string,
+    run?: ConnectionRun
+): Promise<string> {
     const response = await salesforceRequest(
         `/services/data/v${API_VERSION}/jobs/ingest/${jobId}/${endpoint}`,
         {
             headers: { Accept: 'text/csv' },
             responseType: 'text',
+            run,
         }
     );
     // salesforceRequest lets a 404 through; its body is an error, not result rows
@@ -132,8 +165,9 @@ async function fetchResultCsv(jobId: string, endpoint: string): Promise<string> 
 /**
  * Abort a Bulk API v2 ingest job
  */
-export async function abortBulkIngestJob(jobId: string): Promise<void> {
+export async function abortBulkIngestJob(jobId: string, run?: ConnectionRun): Promise<void> {
     await salesforceRequest(`/services/data/v${API_VERSION}/jobs/ingest/${jobId}`, {
+        run,
         method: 'PATCH',
         body: JSON.stringify({ state: 'Aborted' }),
     });
@@ -195,6 +229,7 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
 
 /** Poll until the job ends. Throws on cancel, on a stall, or when the status can't be read. */
 async function waitForBulkJob(
+    run: ConnectionRun,
     job: TrackedJob,
     jobId: string,
     signal?: AbortSignal,
@@ -207,7 +242,7 @@ async function waitForBulkJob(
     while (idlePolls < MAX_IDLE_POLLS) {
         signal?.throwIfAborted();
         try {
-            const status = await getBulkIngestJobStatus(jobId);
+            const status = await getBulkIngestJobStatus(jobId, run);
             errorCount = 0;
             if (isTerminal(status.state)) {
                 return status;
@@ -233,6 +268,7 @@ async function waitForBulkJob(
 
 /** Create, upload, close and wait. Records on `job` how far it got, for when this throws. */
 async function driveBulkJob(
+    run: ConnectionRun,
     job: TrackedJob,
     config: BulkJobConfig,
     csv: string,
@@ -240,7 +276,7 @@ async function driveBulkJob(
     onProgress?: ProgressHandler
 ): Promise<BulkIngestJob> {
     onProgress?.(`Creating ${job.name}...`);
-    const { id, contentUrl } = await createBulkIngestJob(config);
+    const { id, contentUrl } = await createBulkIngestJob(config, run);
     job.id = id;
     signal?.throwIfAborted();
 
@@ -248,23 +284,23 @@ async function driveBulkJob(
     if (!contentUrl) {
         throw new Error(`Job ${id} has no contentUrl`);
     }
-    await uploadBulkIngestData(contentUrl, csv);
+    await uploadBulkIngestData(contentUrl, csv, run);
     signal?.throwIfAborted();
 
     onProgress?.(`Processing ${job.name}...`);
     // Set before the request: a close whose answer is lost may still have landed
     job.isSubmitted = true;
-    await closeBulkIngestJob(id);
+    await closeBulkIngestJob(id, run);
 
-    return waitForBulkJob(job, id, signal, onProgress);
+    return waitForBulkJob(run, job, id, signal, onProgress);
 }
 
 function capitalize(text: string): string {
     return text[0].toUpperCase() + text.slice(1);
 }
 
-function tryAbort(jobId: string): Promise<boolean> {
-    return abortBulkIngestJob(jobId).then(
+function tryAbort(run: ConnectionRun, jobId: string): Promise<boolean> {
+    return abortBulkIngestJob(jobId, run.forCleanup()).then(
         () => true,
         () => false
     );
@@ -272,6 +308,7 @@ function tryAbort(jobId: string): Promise<boolean> {
 
 /** After a job stops early: abort it if asked, then find out where Salesforce left it */
 async function settleBulkJob(
+    run: ConnectionRun,
     job: TrackedJob,
     shouldAbort: boolean,
     cancelAbort: Promise<boolean> | null
@@ -280,12 +317,12 @@ async function settleBulkJob(
         return { isAborted: false };
     }
 
-    const isAborted = shouldAbort && ((await cancelAbort) || (await tryAbort(job.id)));
+    const isAborted = shouldAbort && ((await cancelAbort) || (await tryAbort(run, job.id)));
     if (!job.isSubmitted) {
         return { isAborted };
     }
 
-    const state = await getBulkIngestJobStatus(job.id).then(
+    const state = await getBulkIngestJobStatus(job.id, run.forCleanup()).then(
         status => status.state,
         () => undefined
     );
@@ -293,6 +330,7 @@ async function settleBulkJob(
 }
 
 async function fetchJobResults(
+    run: ConnectionRun,
     jobId: string,
     jobName: string
 ): Promise<{ results: ResultCsvs; problems: string[] }> {
@@ -301,7 +339,9 @@ async function fetchJobResults(
         { key: 'failureCsv', rows: 'failed', fetch: getBulkIngestFailedResults },
         { key: 'unprocessedCsv', rows: 'unprocessed', fetch: getBulkIngestUnprocessedResults },
     ] as const;
-    const settled = await Promise.allSettled(fetches.map(({ fetch }) => fetch(jobId)));
+    const settled = await Promise.allSettled(
+        fetches.map(({ fetch }) => fetch(jobId, run.forCleanup()))
+    );
 
     const results = { ...NO_RESULTS };
     const problems: string[] = [];
@@ -319,6 +359,7 @@ async function fetchJobResults(
 
 /** Run one Bulk Job from creation to results. Never rejects: what went wrong is in the return. */
 async function runBulkJob(
+    run: ConnectionRun,
     jobName: string,
     config: BulkJobConfig,
     csv: string,
@@ -329,7 +370,7 @@ async function runBulkJob(
     let cancelAbort: Promise<boolean> | null = null;
     // Abort as soon as the user cancels, without waiting for the request in flight
     const abortOnCancel = () => {
-        if (job.id) cancelAbort = tryAbort(job.id);
+        if (job.id) cancelAbort = tryAbort(run, job.id);
     };
     signal?.addEventListener('abort', abortOnCancel);
 
@@ -339,7 +380,7 @@ async function runBulkJob(
     const problems: string[] = [];
 
     try {
-        const status = await driveBulkJob(job, config, csv, signal, onProgress);
+        const status = await driveBulkJob(run, job, config, csv, signal, onProgress);
         state = status.state;
         if (state !== 'JobComplete') {
             end = signal?.aborted ? 'cancelled' : 'failed';
@@ -350,7 +391,7 @@ async function runBulkJob(
         end = signal?.aborted ? 'cancelled' : 'failed';
         // A job we merely lost sight of may be working fine, so leave it running
         const shouldAbort = end === 'cancelled' || !(err instanceof StatusCheckError);
-        const settled = await settleBulkJob(job, shouldAbort, cancelAbort);
+        const settled = await settleBulkJob(run, job, shouldAbort, cancelAbort);
         ({ state, isAborted } = settled);
 
         if (state === 'JobComplete') {
@@ -377,7 +418,7 @@ async function runBulkJob(
     }
 
     if (!signal?.aborted) onProgress?.(`Fetching results of ${jobName}...`);
-    const fetched = await fetchJobResults(job.id!, jobName);
+    const fetched = await fetchJobResults(run, job.id!, jobName);
     return {
         end,
         isSubmitted,
@@ -460,27 +501,31 @@ function buildOutcome(jobCsvs: string[], runs: BulkJobRun[]): DataImportOutcome 
 /**
  * Run a Data Import: one Bulk Job per CSV, in order, stopping at the first that doesn't finish.
  * Each CSV has its own header row. Abort `signal` to cancel at any stage.
- * Resolves with the results collected so far, however the run ends.
+ * Resolves with the results collected so far, unless the user switched org: that cancels the
+ * run the same way, then rejects, so that nothing of it is shown under the new org.
  */
 export async function executeBulkIngest(
     config: BulkJobConfig,
     jobCsvs: string[],
-    { signal, onProgress }: { signal?: AbortSignal; onProgress?: ProgressHandler } = {}
+    { signal: cancel, onProgress }: { signal?: AbortSignal; onProgress?: ProgressHandler } = {}
 ): Promise<DataImportOutcome> {
+    const run = new ConnectionRun();
+    const signal = cancel ? AbortSignal.any([cancel, run.signal]) : run.signal;
     const announceCancel = () => onProgress?.('Cancelling Data Import...');
-    signal?.addEventListener('abort', announceCancel);
+    signal.addEventListener('abort', announceCancel);
 
     const runs: BulkJobRun[] = [];
     for (const [i, csv] of jobCsvs.entries()) {
-        if (signal?.aborted) break;
+        if (signal.aborted) break;
 
         const jobName =
             jobCsvs.length > 1 ? `Bulk Job ${i + 1} of ${jobCsvs.length}` : 'the Bulk Job';
-        const run = await runBulkJob(jobName, config, csv, signal, onProgress);
-        runs.push(run);
-        if (run.end !== 'finished') break;
+        const jobRun = await runBulkJob(run, jobName, config, csv, signal, onProgress);
+        runs.push(jobRun);
+        if (jobRun.end !== 'finished') break;
     }
 
-    signal?.removeEventListener('abort', announceCancel);
+    signal.removeEventListener('abort', announceCancel);
+    run.assertActive();
     return buildOutcome(jobCsvs, runs);
 }

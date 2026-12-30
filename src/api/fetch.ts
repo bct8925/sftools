@@ -89,15 +89,18 @@ async function directFetch(url: string, options: FetchOptions = {}): Promise<Fet
  * proxy when it is connected and fetches directly otherwise; the VS Code extension host
  * always fetches directly. Host requests are not subject to page CORS rules.
  */
-export async function smartFetch(url: string, options: FetchOptions = {}): Promise<FetchResponse> {
+export async function smartFetch(
+    url: string,
+    options: FetchOptions = {},
+    // The caller already built the URL and token, so keep their connection: the user can
+    // switch orgs while the request waits
+    connectionId: string | null = getActiveConnectionId()
+): Promise<FetchResponse> {
     // In headless test mode, use direct fetch
     if (!isExtensionContext()) {
         return directFetch(url, options);
     }
 
-    // The caller built the URL and token for this connection; take it before the first wait,
-    // as the user can switch orgs meanwhile
-    const connectionId = getActiveConnectionId();
     try {
         const response = await getPlatform().sendMessage<FetchResponse>({
             type: 'fetch',

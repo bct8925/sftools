@@ -64,6 +64,8 @@ let ACCESS_TOKEN = '';
 let TOKEN_TYPE: TokenType = 'Bearer';
 let INSTANCE_URL = '';
 let ACTIVE_CONNECTION_ID: string | null = null;
+let ACTIVE_CONNECTION_LABEL = '';
+let CONNECTION_SWITCH = new AbortController();
 let authExpiredCallback: AuthExpiredCallback | null = null;
 
 export function getAccessToken(): string {
@@ -147,11 +149,26 @@ export function getActiveConnectionId(): string | null {
     return ACTIVE_CONNECTION_ID;
 }
 
+export function getActiveConnectionLabel(): string {
+    return ACTIVE_CONNECTION_LABEL;
+}
+
+/**
+ * A signal that aborts when this instance leaves the Connection that is active now.
+ * A token refresh doesn't count.
+ */
+export function getConnectionSwitchSignal(): AbortSignal {
+    return CONNECTION_SWITCH.signal;
+}
+
 /**
  * Set the active connection for this sftools instance
  * Updates module-level ACCESS_TOKEN and INSTANCE_URL
  */
 export function setActiveConnection(connection: SalesforceConnection | null): void {
+    const isSwitch = (connection?.id ?? null) !== ACTIVE_CONNECTION_ID;
+    ACTIVE_CONNECTION_LABEL = connection?.label ?? '';
+
     if (connection) {
         ACCESS_TOKEN = connection.accessToken;
         TOKEN_TYPE = connection.tokenType ?? 'Bearer';
@@ -162,6 +179,13 @@ export function setActiveConnection(connection: SalesforceConnection | null): vo
         TOKEN_TYPE = 'Bearer';
         INSTANCE_URL = '';
         ACTIVE_CONNECTION_ID = null;
+    }
+
+    // Last, so that whoever listens already sees the new Connection
+    if (isSwitch) {
+        const left = CONNECTION_SWITCH;
+        CONNECTION_SWITCH = new AbortController();
+        left.abort();
     }
 }
 

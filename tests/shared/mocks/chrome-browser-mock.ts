@@ -190,15 +190,17 @@ export function createChromeMockScript(initialState?: ChromeMockInitialState): s
                         const connected = testProxyStatus !== undefined ? testProxyStatus : true;
                         return { success: true, connected, httpPort: 7443, version: '1.0.0-test' };
                     },
-                    'subscribe': () => ({
-                        success: true,
-                        subscriptionId: 'sub-' + (++subscriptionCount)
-                    }),
+                    'subscribe': () => {
+                        if (window.__testSubscribeError) {
+                            return { success: false, error: window.__testSubscribeError };
+                        }
+                        return { success: true, subscriptionId: 'sub-' + (++subscriptionCount) };
+                    },
                     'unsubscribe': () => ({ success: true }),
-                    'connectProxy': () => ({
-                        success: false,
-                        error: 'Proxy not available in test mode'
-                    }),
+                    // Fails unless the test has said the proxy is there
+                    'connectProxy': () => window.__testProxyConnected
+                        ? { success: true, httpPort: 7443, version: '1.0.0-test' }
+                        : { success: false, error: 'Proxy not available in test mode' },
                     'disconnectProxy': () => ({}),
                     'tokenExchange': () => ({
                         success: false,
@@ -317,5 +319,7 @@ declare global {
     interface Window {
         __chromeMock?: ChromeMockHelper;
         __testProxyConnected?: boolean;
+        /** When set, every subscribe is refused with this error */
+        __testSubscribeError?: string;
     }
 }

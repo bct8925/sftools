@@ -129,7 +129,10 @@ export function DebugLogsTab() {
     }, [activeConnection?.id, isStreamingSupported]);
 
     // Handle Stop button
-    const handleStop = useCallback(() => setWatch(null), []);
+    const handleStop = useCallback(() => {
+        setWatch(null);
+        setDropReason(null);
+    }, []);
 
     // Handle Refresh button
     const handleRefresh = useCallback(async () => {
@@ -184,10 +187,18 @@ export function DebugLogsTab() {
 
     // Auto-refresh: each message on the Logging Channel means there is a new log
     const { open, close } = useSubscription({
+        onOpen: () => {
+            if (!dropReason) {
+                return;
+            }
+
+            setDropReason(null);
+            // Picks up the logs made while live updates were stopped
+            handleRefresh();
+        },
         onEvent: () => handleRefresh(),
-        // Stop watching, so the page never looks live when it isn't
+        // Keep watching: Refresh works without a stream, and the notice says it isn't live
         onDrop: reason => {
-            setWatch(null);
             setDropReason(reason);
             toast.show('Stream error', 'error');
         },
@@ -277,9 +288,9 @@ export function DebugLogsTab() {
                     </div>
                 </div>
                 <div className={`card-body ${styles.viewerCardBody}`}>
-                    {dropReason && (
+                    {watchingSince && isStreamingSupported && dropReason && (
                         <p className={styles.notice} data-testid="debug-logs-stream-notice">
-                            Live updates stopped: {dropReason}. Click ▶ to start watching again.
+                            Live updates stopped: {dropReason}. Refresh still gets new logs.
                         </p>
                     )}
                     {/* Viewer Layout */}

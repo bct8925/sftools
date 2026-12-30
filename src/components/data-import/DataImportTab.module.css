@@ -316,6 +316,22 @@
     border-radius: var(--radius-md);
 }
 
+.resultHeadline {
+    margin-bottom: var(--spacing-sm);
+    font-weight: 600;
+    color: var(--text-main);
+}
+
+.problems {
+    margin: 0 0 var(--spacing-sm);
+}
+
+.resultNote {
+    margin: 0 0 var(--spacing-sm);
+    font-size: 0.85rem;
+    color: var(--text-main);
+}
+
 .resultSummary {
     display: flex;
     gap: var(--spacing-md);

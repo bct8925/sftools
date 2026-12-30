@@ -3,7 +3,6 @@
 
 export {
     loadAuthTokens,
-    saveConnections,
     consumePendingAuth,
     loadCustomConnectedApp,
     saveCustomConnectedApp,

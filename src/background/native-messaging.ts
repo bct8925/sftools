@@ -1,10 +1,12 @@
 // Native Messaging Module for sftools Chrome Extension
 // Handles communication with the local proxy via Chrome Native Messaging
 
+import { buildMaybeSentMessage, MaybeSentError } from '../lib/maybe-sent';
 import { debugInfo } from './debug';
 
 const NATIVE_HOST_NAME = 'com.sftools.proxy';
 const MAX_NATIVE_MESSAGE_SIZE = 800 * 1024; // 800KB — matches proxy's payload-store threshold
+const REQUEST_TIMEOUT_MS = 30000;
 
 let nativePort: chrome.runtime.Port | null = null;
 const pendingRequests = new Map<
@@ -70,6 +72,8 @@ interface ProxyResponse {
     success: boolean;
     data?: string;
     error?: string;
+    status?: number;
+    maybeSent?: boolean;
     largePayload?: string;
     [key: string]: unknown;
 }
@@ -122,7 +126,7 @@ export function connectNative(): Promise<InitResponse> {
                 proxyVersion = null;
 
                 for (const [_id, pending] of pendingRequests) {
-                    pending.reject(new Error('Native host disconnected'));
+                    pending.reject(new MaybeSentError('The proxy disconnected before answering'));
                 }
                 pendingRequests.clear();
             });
@@ -169,7 +173,8 @@ export function disconnectNative(): void {
 }
 
 /**
- * Send message to native host (low-level)
+ * Send message to native host (low-level).
+ * Once the message is posted, every failure is a MaybeSentError.
  */
 function sendNativeMessage(message: ProxyRequest): Promise<NativeMessageResponse> {
     return new Promise((resolve, reject) => {
@@ -181,8 +186,12 @@ function sendNativeMessage(message: ProxyRequest): Promise<NativeMessageResponse
         const id = ++requestId;
         const timeoutId = setTimeout(() => {
             pendingRequests.delete(id);
-            reject(new Error('Request timeout'));
-        }, 30000);
+            reject(
+                new MaybeSentError(
+                    `The request timed out after ${REQUEST_TIMEOUT_MS / 1000} seconds`
+                )
+            );
+        }, REQUEST_TIMEOUT_MS);
 
         pendingRequests.set(id, {
             resolve: (response: NativeMessageResponse) => {
@@ -241,31 +250,50 @@ async function uploadLargeBody(body: string): Promise<string> {
 }
 
 /**
+ * Upload a large request body over HTTP to avoid the native messaging size limit
+ */
+async function buildUploadedMessage(message: ProxyRequest, body: string): Promise<ProxyRequest> {
+    const { body: _body, ...rest } = message;
+    return { ...rest, largeBody: await uploadLargeBody(body) };
+}
+
+/**
+ * Read the answer to a request the proxy already has, downloading it when it is large
+ */
+async function processResponse(response: NativeMessageResponse): Promise<ProxyResponse> {
+    if (!response.largePayload) return response;
+    try {
+        return JSON.parse(await fetchLargePayload(response.largePayload)) as ProxyResponse;
+    } catch (error) {
+        throw new MaybeSentError(
+            `The response from the proxy could not be read (${(error as Error).message})`
+        );
+    }
+}
+
+/**
  * Send proxy request with automatic large payload handling
  */
 export async function sendProxyRequest(message: ProxyRequest): Promise<ProxyResponse> {
-    // Upload large request bodies via HTTP to avoid native messaging size limit
-    if (message.body && new Blob([message.body]).size >= MAX_NATIVE_MESSAGE_SIZE) {
-        const payloadId = await uploadLargeBody(message.body);
-        const { body: _body, ...rest } = message;
-        const response = await sendNativeMessage({ ...rest, largeBody: payloadId } as ProxyRequest);
+    const { body } = message;
+    // Checked here so that a small request is posted at once, without waiting a tick
+    const outgoing =
+        body && new Blob([body]).size >= MAX_NATIVE_MESSAGE_SIZE
+            ? await buildUploadedMessage(message, body)
+            : message;
+    const response = await processResponse(await sendNativeMessage(outgoing));
 
-        if (response.largePayload) {
-            const payloadData = await fetchLargePayload(response.largePayload);
-            return JSON.parse(payloadData) as ProxyResponse;
-        }
-        return response as ProxyResponse;
+    // A REST answer with no HTTP status means the proxy's call failed, maybe after sending it.
+    // Decided here, so it also holds for proxies already installed.
+    if (message.type !== 'rest' || response.success || response.status !== undefined) {
+        return response;
     }
-
-    const response = await sendNativeMessage(message);
-
-    if (response.largePayload) {
-        const payloadData = await fetchLargePayload(response.largePayload);
-        const fullResponse = JSON.parse(payloadData) as ProxyResponse;
-        return fullResponse;
-    }
-
-    return response as ProxyResponse;
+    return {
+        ...response,
+        status: 0,
+        maybeSent: true,
+        error: buildMaybeSentMessage(response.error || 'The proxy got no response'),
+    };
 }
 
 /**

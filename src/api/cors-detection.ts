@@ -6,6 +6,9 @@ import type { FetchResponse } from './fetch';
  * Detect if an error is caused by CORS
  */
 export function isCorsError(response: FetchResponse): boolean {
+    // The proxy bypasses CORS, and the popup would hide the warning to check before retrying
+    if (response.maybeSent) return false;
+
     // CORS errors typically manifest as:
     // 1. Failed requests with status 0 (network error)
     // 2. "Failed to fetch" error message (generic browser CORS/network error)

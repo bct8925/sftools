@@ -11,6 +11,8 @@ import { QueryResults } from './QueryResults';
 import { QueryHistory, type ScriptHistoryRef } from './QueryHistory';
 import { useQueryState, normalizeQuery } from './useQueryState';
 import { useQueryExecution } from './useQueryExecution';
+import { isActiveResultConnection } from './result-connection';
+import { useUnsavedChanges } from '../../hooks/useUnsavedChanges';
 import { executeBulkQueryExport, updateRecord, deleteRecord } from '../../api/salesforce';
 import {
     getValueByPath,
@@ -175,6 +177,13 @@ export function QueryTab() {
         clearQueryAutocompleteState();
     }, [activeConnection?.id]);
 
+    useUnsavedChanges(
+        'Query',
+        state.tabs.some(
+            tab => tab.modifiedRecords.size > 0 && isActiveResultConnection(tab.connection)
+        )
+    );
+
     // Run the current query and reveal the results panel
     const runQuery = useCallback(() => {
         setIsResultsCollapsed(false);
@@ -185,10 +194,20 @@ export function QueryTab() {
     const handleTabRefresh = useCallback(
         async (tabId: string) => {
             const tab = state.tabs.find(t => t.id === tabId);
-            if (tab) {
-                setIsResultsCollapsed(false);
-                await fetchQueryData(tabId, tab.query);
+            if (!tab) return;
+
+            const losesChanges =
+                tab.modifiedRecords.size > 0 && !isActiveResultConnection(tab.connection);
+            const source = tab.connection?.label ?? 'another Connection';
+            if (
+                losesChanges &&
+                !window.confirm(`Refreshing discards your unsaved changes from ${source}. Refresh?`)
+            ) {
+                return;
             }
+
+            setIsResultsCollapsed(false);
+            await fetchQueryData(tabId, tab.query);
         },
         [state.tabs, fetchQueryData]
     );
@@ -327,6 +346,7 @@ export function QueryTab() {
         if (!activeTab || activeTab.modifiedRecords.size === 0 || !activeTab.objectName) {
             return;
         }
+        if (!isActiveResultConnection(activeTab.connection)) return;
 
         const id = toast.show('Saving...', 'loading');
 
@@ -390,6 +410,7 @@ export function QueryTab() {
 
         const count = activeTab.selectedRecords.size;
         if (!window.confirm(`Delete ${count} record(s)? This cannot be undone.`)) return;
+        if (!isActiveResultConnection(activeTab.connection)) return;
 
         const id = toast.show('Deleting...', 'loading');
 
@@ -440,7 +461,7 @@ export function QueryTab() {
 
     // Handle load more results
     const handleLoadMore = useCallback(() => {
-        if (activeTab && activeTab.nextRecordsUrl) {
+        if (activeTab?.nextRecordsUrl && isActiveResultConnection(activeTab.connection)) {
             loadMore(activeTab.id, activeTab.nextRecordsUrl);
         }
     }, [activeTab, loadMore]);
@@ -449,6 +470,12 @@ export function QueryTab() {
     const hasResults = activeTab && activeTab.records.length > 0 && !activeTab.error;
     const hasModifications = activeTab && activeTab.modifiedRecords.size > 0;
     const isEditMode = editingEnabled && activeTab?.isEditable;
+    // Rows read through another Connection stay on screen, but nothing can be sent for them
+    const isReadOnly =
+        !!activeTab &&
+        activeTab.records.length > 0 &&
+        !isActiveResultConnection(activeTab.connection);
+    const canWrite = isEditMode && !isReadOnly;
 
     // Wait for initial query to be resolved before rendering editor
     if (initialQuery === null) {
@@ -591,7 +618,7 @@ export function QueryTab() {
                             Enable Editing
                         </ButtonIconCheckbox>
                         <ButtonIconOption
-                            disabled={!isEditMode || !hasModifications}
+                            disabled={!canWrite || !hasModifications}
                             onClick={handleSaveChanges}
                             data-testid="query-save-btn"
                         >
@@ -605,7 +632,7 @@ export function QueryTab() {
                             Clear Changes
                         </ButtonIconOption>
                         <ButtonIconOption
-                            disabled={!isEditMode || !activeTab?.selectedRecords.size}
+                            disabled={!canWrite || !activeTab?.selectedRecords.size}
                             onClick={handleDeleteSelected}
                             data-testid="query-delete-btn"
                         >
@@ -625,14 +652,24 @@ export function QueryTab() {
                         onTabRefresh={handleTabRefresh}
                         onTabClose={handleTabClose}
                     />
+                    {isReadOnly && (
+                        <div className={styles.readOnlyNotice} data-testid="query-read-only-notice">
+                            {activeTab.connection
+                                ? `Read-only: these results are from ${activeTab.connection.label}.`
+                                : 'Read-only: the Connection changed while this query ran.'}
+                        </div>
+                    )}
                     <QueryResults
                         activeTab={activeTab}
                         editingEnabled={editingEnabled}
                         onFieldChange={handleFieldChange}
                         filterText={filterText}
                         onLoadMore={handleLoadMore}
-                        instanceUrl={activeConnection?.instanceUrl}
-                        selectionEnabled={!!isEditMode}
+                        isReadOnly={isReadOnly}
+                        instanceUrl={
+                            activeTab?.connection?.instanceUrl ?? activeConnection?.instanceUrl
+                        }
+                        selectionEnabled={!!canWrite}
                         selectedRecords={activeTab?.selectedRecords ?? new Set()}
                         onToggleSelection={handleToggleSelection}
                         onToggleSelectAll={handleToggleSelectAll}

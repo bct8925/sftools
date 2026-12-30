@@ -116,6 +116,10 @@ function ConnectionManager() {
 }
 ```
 
+### Confirming a Switch
+
+`setActiveConnection(conn)` first asks the user when a Tool holds unsaved changes (`useUnsavedChanges`), and does nothing if they cancel. `null`, removal and storage updates change the Active Connection without asking, so a Tool that keeps data from a Connection must still refuse to write it to another one.
+
 ### Connection Auto-Selection
 
 `refreshConnections()` centralizes all initialization and auto-selection logic:
@@ -126,7 +130,7 @@ function ConnectionManager() {
 
 ### Session Check on Open
 
-After the connections load, `ConnectionProvider` makes one request to validate the session. `smartFetch` holds the request until `ProxyProvider` has looked up the proxy status, so it goes through the proxy when it is connected. Loading connections does not wait. See [Requests while the page opens](../api/CLAUDE.md#requests-while-the-page-opens).
+After the connections load, `ConnectionProvider` makes one request to validate the session. The service worker picks its route, so the page does not wait for the proxy status. See [Request Routing](../background/CLAUDE.md#request-routing).
 
 ### Storage Sync
 
@@ -226,7 +230,7 @@ The page entry point must call `initTheme()`; the provider doesn't.
 
 ## ProxyContext
 
-Manages connection to the native messaging proxy for streaming.
+Manages connection to the native messaging proxy for streaming. It shows the status and turns streaming features on; it does not route requests. It looks the status up when the page opens, then follows the service worker's `proxyStatus` messages, so every open page shows the same thing.
 
 ### Interface
 

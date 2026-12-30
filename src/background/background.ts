@@ -4,6 +4,7 @@ import {
     parseLightningUrl,
     findConnectionByDomain as findConnectionByDomainUtil,
 } from '../lib/background-utils';
+import { MaybeSentError } from '../lib/maybe-sent';
 import type { SalesforceConnection } from '../types/salesforce';
 import {
     connectNative,
@@ -76,15 +77,6 @@ interface TokenExchangeRequest {
     proxyOnly?: boolean;
 }
 
-interface ProxyFetchRequest {
-    type: 'proxyFetch';
-    url: string;
-    method: string;
-    headers: Record<string, string>;
-    body?: string;
-    connectionId?: string;
-}
-
 interface SubscribeRequest {
     type: 'subscribe';
     accessToken: string;
@@ -124,7 +116,6 @@ type BackgroundRequest =
     | CheckTokenEndpointRequest
     | GetProxyInfoRequest
     | TokenExchangeRequest
-    | ProxyFetchRequest
     | SubscribeRequest
     | UnsubscribeRequest
     | GetTopicRequest
@@ -139,6 +130,7 @@ interface FetchResponse {
     error?: string;
     authExpired?: boolean;
     connectionId?: string;
+    maybeSent?: boolean;
     [key: string]: unknown;
 }
 
@@ -268,6 +260,41 @@ function proxyRequired<T extends BackgroundRequest>(
     };
 }
 
+// Origins the proxy could not connect to, and when to try it for them again
+const PROXY_UNREACHABLE_RETRY_MS = 30000;
+const proxyRetryTimes = new Map<string, number>();
+
+/**
+ * Send a request through the proxy, or return null when it is safe to send it directly:
+ * the proxy never got it, or never connected to Salesforce (`notSent`). Any other failure
+ * may have reached Salesforce, so it is thrown or answered as it is and never sent again.
+ */
+async function sendThroughProxy(
+    url: string,
+    options: FetchRequest['options'],
+    headers: Record<string, string>
+): Promise<ProxyResponse | null> {
+    const { origin } = new URL(url);
+    if (!isProxyConnected() || Date.now() < (proxyRetryTimes.get(origin) ?? 0)) return null;
+
+    try {
+        const response = await sendProxyRequest({
+            type: 'rest',
+            url,
+            method: options.method,
+            headers,
+            body: options.body,
+        });
+        if (!response.notSent) return response;
+
+        proxyRetryTimes.set(origin, Date.now() + PROXY_UNREACHABLE_RETRY_MS);
+        return null;
+    } catch (error) {
+        if (error instanceof MaybeSentError) throw error;
+        return null;
+    }
+}
+
 /**
  * Probe the org's unauthenticated REST versions endpoint.
  * Salesforce sends 401 responses without CORS headers, so in extension fetch an
@@ -323,15 +350,16 @@ function withDpop(
 
 /**
  * Generic fetch wrapper with 401 retry logic
- * @param probeUrl - when set, a network failure on an authenticated request probes this
- *   URL's origin to tell an expired session apart from a CORS error
+ * @param probeUrl - a network failure on an authenticated request probes this URL's origin
+ *   to tell an expired session apart from a CORS error. That is for the direct route only:
+ *   a request the proxy may have sent (`maybeSent`) is never probed and retried.
  */
 async function fetchWithRetry(
     fetchFn: (headers: Record<string, string>) => Promise<Response | ProxyResponse>,
     convertFn: (response: Response | ProxyResponse) => Promise<FetchResponse>,
     headers: Record<string, string> | undefined,
     connectionId: string | undefined,
-    probeUrl?: string
+    probeUrl: string
 ): Promise<FetchResponse> {
     const hasAuth = !!headers?.Authorization;
     const usedToken = headers?.Authorization?.split(' ')[1];
@@ -363,8 +391,11 @@ async function fetchWithRetry(
             success: false,
             status: 0,
             error: (error as Error).message,
+            ...(error instanceof MaybeSentError && { maybeSent: true }),
         };
-        if (!hasAuth || !probeUrl || !(await isOriginAllowed(probeUrl))) {
+        // TODO: on the direct route, a network failure after Salesforce got the request also
+        // ends up here, and a successful probe and refresh then send it a second time
+        if (networkError.maybeSent || !hasAuth || !(await isOriginAllowed(probeUrl))) {
             return networkError;
         }
         debugInfo('Authenticated request failed but origin is allowed; treating as 401');
@@ -459,12 +490,15 @@ async function handle401WithRefresh(
 // Message Handlers
 // ============================================================================
 
+// The one place a request's route is chosen: the proxy when it is connected, else directly
 const handlers: Record<string, (request: BackgroundRequest) => Promise<ProxyResponse>> = {
-    fetch: (request: BackgroundRequest) => {
+    fetch: async (request: BackgroundRequest) => {
         const req = request as FetchRequest;
+        await startupRoutable;
         return fetchWithRetry(
             withDpop(
-                headers =>
+                async headers =>
+                    (await sendThroughProxy(req.url, req.options, headers)) ??
                     fetch(req.url, {
                         ...req.options,
                         headers,
@@ -517,8 +551,8 @@ const handlers: Record<string, (request: BackgroundRequest) => Promise<ProxyResp
         ),
     }),
 
-    // Opening a page often starts this service worker, so wait for the auto-connect:
-    // the page asks only once and would keep skipping the proxy
+    // Opening a page often starts this service worker, so wait for the auto-connect
+    // rather than show a proxy that is about to connect as disconnected
     getProxyInfo: async () => {
         await startupConnect;
         return { success: true, ...getProxyInfo() };
@@ -536,27 +570,6 @@ const handlers: Record<string, (request: BackgroundRequest) => Promise<ProxyResp
             req.proxyOnly === true
         );
     },
-
-    proxyFetch: proxyRequired((request: BackgroundRequest) => {
-        const req = request as ProxyFetchRequest;
-        return fetchWithRetry(
-            withDpop(
-                headers =>
-                    sendProxyRequest({
-                        type: 'rest',
-                        url: req.url,
-                        method: req.method,
-                        headers,
-                        body: req.body,
-                    }),
-                req.method || 'GET',
-                req.url
-            ),
-            response => Promise.resolve(response as unknown as FetchResponse),
-            req.headers,
-            req.connectionId
-        );
-    }),
 
     subscribe: proxyRequired(async (request: BackgroundRequest) => {
         const req = request as SubscribeRequest;
@@ -633,3 +646,12 @@ async function connectOnStartup(): Promise<void> {
 const startupConnect = connectOnStartup().catch(() => {
     /* ignore */
 });
+
+// How long requests may wait for the auto-connect: a hung proxy must not block them
+const PROXY_STARTUP_WAIT_MS = 2000;
+
+// All requests share one limit, counted from when the service worker starts
+const startupRoutable = Promise.race([
+    startupConnect,
+    new Promise<void>(resolve => setTimeout(resolve, PROXY_STARTUP_WAIT_MS)),
+]);

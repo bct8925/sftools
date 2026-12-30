@@ -2,6 +2,7 @@
 import { useReducer, useCallback, useMemo } from 'react';
 import type { FieldDescribe, SObject } from '../../types/salesforce';
 import type { QueryColumn } from '../../lib/column-utils';
+import { isActiveResultConnection, type ResultConnection } from './result-connection';
 
 // Individual query tab state
 export interface QueryTabState {
@@ -18,6 +19,8 @@ export interface QueryTabState {
     modifiedRecords: Map<string, Record<string, unknown>>;
     selectedRecords: Set<string>;
     isEditable: boolean;
+    /** Null when there are no rows yet, or the Connection changed while they were read */
+    connection: ResultConnection | null;
     isLoading: boolean;
     isLoadingMore: boolean;
     error: string | null;
@@ -50,6 +53,7 @@ export type QueryAction =
           objectName: string | null;
           isEditable: boolean;
           fieldDescribe: Record<string, FieldDescribe> | null;
+          connection: ResultConnection | null;
       }
     | {
           type: 'APPEND_RESULTS';
@@ -98,6 +102,7 @@ function queryReducer(state: QueryState, action: QueryAction): QueryState {
                 modifiedRecords: new Map(),
                 selectedRecords: new Set(),
                 isEditable: false,
+                connection: null,
                 isLoading: false,
                 isLoadingMore: false,
                 error: null,
@@ -206,6 +211,7 @@ function queryReducer(state: QueryState, action: QueryAction): QueryState {
                               objectName: action.objectName,
                               isEditable: action.isEditable,
                               fieldDescribe: action.fieldDescribe,
+                              connection: action.connection,
                               isLoading: false,
                               error: null,
                               modifiedRecords: new Map(), // Clear modifications on new results
@@ -378,10 +384,14 @@ export function useQueryState() {
         return state.tabs.find(t => t.id === state.activeTabId) || null;
     }, [state.tabs, state.activeTabId]);
 
-    // Find tab by normalized query
+    // Find tab by normalized query, passing over one whose unsaved changes a new run would lose
     const findTabByQuery = useCallback(
         (normalizedQuery: string) => {
-            return state.tabs.find(t => t.normalizedQuery === normalizedQuery);
+            return state.tabs.find(
+                t =>
+                    t.normalizedQuery === normalizedQuery &&
+                    (t.modifiedRecords.size === 0 || isActiveResultConnection(t.connection))
+            );
         },
         [state.tabs]
     );
@@ -432,6 +442,7 @@ export function useQueryState() {
                 objectName: string | null;
                 isEditable: boolean;
                 fieldDescribe: Record<string, FieldDescribe> | null;
+                connection: ResultConnection | null;
             }
         ) => {
             dispatch({ type: 'SET_RESULTS', id, ...data });

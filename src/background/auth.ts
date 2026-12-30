@@ -1,6 +1,7 @@
 // Backend Auth Module for sftools Chrome Extension
 // Handles OAuth token exchange and refresh in the service worker
 
+import { changeConnection } from '../auth/connection-store';
 import { getOAuthCredentials } from '../auth/oauth-credentials';
 import type { SalesforceConnection, TokenType } from '../types/salesforce';
 import { hasHostAccess } from '../lib/host-access';
@@ -274,6 +275,11 @@ async function getStoredConnection(connectionId: string): Promise<SalesforceConn
     );
 }
 
+/** True when the saved refresh token isn't the one the refresh used: a sign-in replaced it */
+function isSignedInSince(saved: SalesforceConnection, usedRefreshToken: string): boolean {
+    return saved.refreshToken !== usedRefreshToken;
+}
+
 /**
  * Refresh the access token for a specific connection.
  * Uses mutex pattern per connection to prevent concurrent refreshes.
@@ -282,6 +288,9 @@ async function getStoredConnection(connectionId: string): Promise<SalesforceConn
  * Salesforce refresh token rotation makes each refresh token single-use: reusing an old
  * one revokes every token for the connection. So the refresh reads the newest refresh
  * token from storage and saves the rotated tokens before releasing the mutex.
+ *
+ * A sign-in that finishes while the refresh is in flight wins: its tokens stay saved and
+ * are the ones returned.
  */
 export function refreshAccessToken(connection: SalesforceConnection): Promise<TokenRefreshResult> {
     if (!connection || !connection.id) {
@@ -323,7 +332,18 @@ export function refreshAccessToken(connection: SalesforceConnection): Promise<To
                 current.tokenType === 'DPoP'
             );
 
+            const usedRefreshToken = current.refreshToken;
             if (!response.success) {
+                // A sign-in can revoke the old token, so the failure no longer matters
+                const signedIn = await getStoredConnection(connection.id);
+                if (signedIn && isSignedInSince(signedIn, usedRefreshToken)) {
+                    return {
+                        success: true,
+                        accessToken: signedIn.accessToken,
+                        tokenType: signedIn.tokenType ?? 'Bearer',
+                    };
+                }
+
                 const error = parseTokenError(response, 'Refresh failed');
                 console.error('Token refresh request failed:', error);
                 return { success: false, error };
@@ -335,11 +355,16 @@ export function refreshAccessToken(connection: SalesforceConnection): Promise<To
                 debugInfo('Token refreshed successfully for connection:', connection.id);
                 const tokenType = normalizeTokenType(tokenData.token_type);
                 replacedAccessTokens.set(connection.id, current.accessToken);
-                await updateConnectionToken(connection.id, tokenData.access_token, {
+                const saved = await updateConnectionToken(connection.id, tokenData.access_token, {
                     refreshToken: tokenData.refresh_token,
                     tokenType,
+                    usedRefreshToken,
                 });
-                return { success: true, accessToken: tokenData.access_token, tokenType };
+                return {
+                    success: true,
+                    accessToken: saved?.accessToken ?? tokenData.access_token,
+                    tokenType: saved?.tokenType ?? tokenType,
+                };
             }
             return { success: false, error: tokenData.error_description || 'Refresh failed' };
         } catch (error) {
@@ -356,24 +381,28 @@ export function refreshAccessToken(connection: SalesforceConnection): Promise<To
 
 /**
  * Update a specific connection's access token in storage
- * @param rotated - rotated refresh token and token type from a refresh response, if any
+ * @param refresh - rotated refresh token and token type from a refresh response, if any, and
+ *   the refresh token it used: nothing is saved over a sign-in that replaced that one
+ * @returns the Connection as saved, or null when it was removed
  */
-export async function updateConnectionToken(
+export function updateConnectionToken(
     connectionId: string,
     accessToken: string,
-    rotated: { refreshToken?: string; tokenType?: TokenType } = {}
-): Promise<void> {
-    const data = await chrome.storage.local.get(['connections']);
-    const connections = (data.connections || []) as SalesforceConnection[];
-    const index = connections.findIndex(c => c.id === connectionId);
+    refresh: { refreshToken?: string; tokenType?: TokenType; usedRefreshToken?: string } = {}
+): Promise<SalesforceConnection | null> {
+    return changeConnection(connectionId, saved => {
+        if (refresh.usedRefreshToken && isSignedInSince(saved, refresh.usedRefreshToken)) {
+            return null;
+        }
 
-    if (index !== -1) {
-        connections[index].accessToken = accessToken;
-        if (rotated.refreshToken) connections[index].refreshToken = rotated.refreshToken;
-        if (rotated.tokenType) connections[index].tokenType = rotated.tokenType;
-        connections[index].lastUsedAt = Date.now();
-        await chrome.storage.local.set({ connections });
-    }
+        return {
+            ...saved,
+            accessToken,
+            ...(refresh.refreshToken && { refreshToken: refresh.refreshToken }),
+            ...(refresh.tokenType && { tokenType: refresh.tokenType }),
+            lastUsedAt: Date.now(),
+        };
+    });
 }
 
 /**

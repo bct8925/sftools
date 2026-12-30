@@ -35,6 +35,8 @@ export function createChromeMockScript(initialState?: ChromeMockInitialState): s
     const storage = ${storageJson};
     const storageListeners = [];
     const messageListeners = [];
+    const sentMessages = [];
+    let subscriptionCount = 0;
 
     window.chrome = {
         storage: {
@@ -185,10 +187,17 @@ export function createChromeMockScript(initialState?: ChromeMockInitialState): s
                         const connected = testProxyStatus !== undefined ? testProxyStatus : true;
                         return { success: true, connected, httpPort: 7443, version: '1.0.0-test' };
                     },
-                    'connectProxy': () => ({
-                        success: false,
-                        error: 'Proxy not available in test mode'
-                    }),
+                    'subscribe': () => {
+                        if (window.__testSubscribeError) {
+                            return { success: false, error: window.__testSubscribeError };
+                        }
+                        return { success: true, subscriptionId: 'sub-' + (++subscriptionCount) };
+                    },
+                    'unsubscribe': () => ({ success: true }),
+                    // Fails unless the test has said the proxy is there
+                    'connectProxy': () => window.__testProxyConnected
+                        ? { success: true, httpPort: 7443, version: '1.0.0-test' }
+                        : { success: false, error: 'Proxy not available in test mode' },
                     'disconnectProxy': () => ({}),
                     'tokenExchange': () => ({
                         success: false,
@@ -196,6 +205,7 @@ export function createChromeMockScript(initialState?: ChromeMockInitialState): s
                     })
                 };
 
+                sentMessages.push(message);
                 const handler = handlers[message.type];
                 return Promise.resolve(handler ? handler() : {});
             },
@@ -240,6 +250,7 @@ export function createChromeMockScript(initialState?: ChromeMockInitialState): s
     // Expose test helpers for test code to manipulate mock state
     window.__chromeMock = {
         storage,
+        sentMessages,
 
         setStorage(data) {
             Object.assign(storage, data);
@@ -291,6 +302,8 @@ export function createChromeMockScript(initialState?: ChromeMockInitialState): s
  */
 export interface ChromeMockHelper {
     storage: Record<string, unknown>;
+    /** Every runtime.sendMessage call, oldest first */
+    sentMessages: Array<{ type: string; [key: string]: unknown }>;
     setStorage(data: Record<string, unknown>): void;
     getStorage(): Record<string, unknown>;
     clearStorage(): void;
@@ -303,5 +316,7 @@ declare global {
     interface Window {
         __chromeMock?: ChromeMockHelper;
         __testProxyConnected?: boolean;
+        /** When set, every subscribe is refused with this error */
+        __testSubscribeError?: string;
     }
 }

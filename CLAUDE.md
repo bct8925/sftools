@@ -38,6 +38,13 @@ npm run validate               # Auto-fix lint + format, then run all checks
 
 **Run `npm run validate` after changing code files (`.ts`, `.tsx`, `.js`, `.jsx`, `.css`). Skip for docs, config, or non-code changes.**
 
+### Worktrees
+
+```bash
+npm run clean:worktrees                 # List worktrees whose PR is merged
+npm run clean:worktrees -- --remove     # Remove them (keeps branches and unsaved files)
+```
+
 ### Pre-PR
 
 ```bash

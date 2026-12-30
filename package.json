@@ -55,6 +55,7 @@
         "test:frontend:watch": "vitest --config vitest.config.browser.ts",
         "test:validate-ids": "node scripts/validate-test-ids.js",
         "test:refresh-token": "node scripts/refresh-test-token.js",
+        "clean:worktrees": "node scripts/clean-worktrees.js",
         "lint": "eslint src tests scripts",
         "lint:fix": "eslint src tests scripts --fix",
         "format": "prettier --write \"src/**/*.{js,ts,tsx,css,html}\" \"tests/**/*.{js,ts}\" \"scripts/**/*.{js,ts}\" \"vscode/src/**/*.ts\" \"vscode/test/**/*.{ts,mjs}\"",

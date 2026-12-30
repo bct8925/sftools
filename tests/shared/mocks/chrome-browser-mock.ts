@@ -173,9 +173,6 @@ export function createChromeMockScript(initialState?: ChromeMockInitialState): s
                         // (MockRouter intercepts at network level)
                         return { success: false, error: '__USE_DIRECT_FETCH__' };
                     },
-                    'proxyFetch': () => {
-                        return { success: false, error: '__USE_DIRECT_FETCH__' };
-                    },
                     'checkProxyConnection': () => {
                         // Check if test has overridden proxy status
                         const testProxyStatus = window.__testProxyConnected;

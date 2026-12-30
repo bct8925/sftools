@@ -138,24 +138,6 @@ describe('native-messaging', () => {
             expect(result.success).toBe(false);
             expect(result.error).toBe('Host not found');
         });
-
-        it('stores proxyConnected in chrome storage', async () => {
-            const promise = mod.connectNative();
-            await vi.waitFor(() => {
-                expect(mockPort.port.postMessage).toHaveBeenCalled();
-            });
-            const initId = mockPort.port.postMessage.mock.calls[0][0].id;
-            mockPort.simulateMessage({
-                id: initId,
-                success: true,
-                version: '1.0.0',
-                httpPort: 8000,
-            });
-            await promise;
-
-            const data = chromeMock._getStorageData();
-            expect(data.proxyConnected).toBe(true);
-        });
     });
 
     async function connectHelper() {
@@ -185,15 +167,6 @@ describe('native-messaging', () => {
             expect(mockPort.port.disconnect).toHaveBeenCalled();
             expect(mod.isProxyConnected()).toBe(false);
         });
-
-        it('sets proxyConnected false in storage', async () => {
-            await connectHelper();
-            mod.disconnectNative();
-
-            const data = chromeMock._getStorageData();
-            expect(data.proxyConnected).toBe(false);
-        });
-
         it('does nothing when not connected', () => {
             mod.disconnectNative(); // should not throw
             expect(mockPort.port.disconnect).not.toHaveBeenCalled();

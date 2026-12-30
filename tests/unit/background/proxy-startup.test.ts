@@ -1,6 +1,7 @@
 /**
- * Tests for the proxy auto-connect in src/background/background.ts: what a page that wakes
- * the service worker is told about the proxy. Uses the real native-messaging module.
+ * Tests for the proxy auto-connect in src/background/background.ts: how requests of a page
+ * that wakes the service worker are routed, and what pages are told about the proxy.
+ * Uses the real native-messaging module.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -13,7 +14,7 @@ vi.mock('../../../src/background/debug', () => ({
 }));
 
 type MessageListener = (
-    request: { type: string },
+    request: Record<string, unknown>,
     sender: chrome.runtime.MessageSender,
     sendResponse: (response: unknown) => void
 ) => boolean | void;
@@ -23,6 +24,8 @@ describe('proxy auto-connect on service worker start', () => {
     let messageListener: MessageListener;
     let connectNative: ReturnType<typeof vi.fn>;
     let answerInit: (response: Record<string, unknown>) => void;
+    let dropProxy: () => void;
+    let posted: string[];
 
     beforeEach(() => {
         vi.resetModules();
@@ -40,11 +43,21 @@ describe('proxy auto-connect on service worker start', () => {
             },
         });
 
+        posted = [];
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => new Response('{}'))
+        );
         connectNative = vi.fn(() => {
             let receive: (message: unknown) => void;
             return {
-                postMessage: ({ id }: { id: number }) => {
-                    answerInit = response => receive({ id, ...response });
+                postMessage: ({ id, type }: { id: number; type: string }) => {
+                    posted.push(type);
+                    if (type === 'init') {
+                        answerInit = response => receive({ id, ...response });
+                    } else {
+                        receive({ id, success: true, status: 200 });
+                    }
                 },
                 disconnect: vi.fn(),
                 onMessage: {
@@ -52,7 +65,11 @@ describe('proxy auto-connect on service worker start', () => {
                         receive = listener;
                     },
                 },
-                onDisconnect: { addListener: vi.fn() },
+                onDisconnect: {
+                    addListener: (listener: () => void) => {
+                        dropProxy = listener;
+                    },
+                },
             };
         });
         Object.assign(chrome.runtime, { connectNative });
@@ -61,6 +78,8 @@ describe('proxy auto-connect on service worker start', () => {
     afterEach(() => {
         Object.assign(chrome.runtime.onMessage, { addListener: originalAddListener });
         vi.restoreAllMocks();
+        vi.unstubAllGlobals();
+        vi.useRealTimers();
     });
 
     /** Start the service worker and ask for the proxy info at once, as the page that woke it does */
@@ -134,5 +153,109 @@ describe('proxy auto-connect on service worker start', () => {
         expect(onAnswer).toHaveBeenCalledWith(
             expect.objectContaining({ success: true, connected: false })
         );
+    });
+
+    const INIT_OK = { success: true, httpPort: 8080, secret: 's', version: '1.0' };
+    const REQUEST = { type: 'fetch', url: 'https://org.sf.com/api', options: {} };
+
+    function send(request: Record<string, unknown>) {
+        const onAnswer = vi.fn();
+        messageListener(request, {}, onAnswer);
+        return onAnswer;
+    }
+
+    function getPublishedStatuses() {
+        return chrome.runtime.sendMessage.mock.calls
+            .map(([message]) => message)
+            .filter(message => message.type === 'proxyStatus');
+    }
+
+    it('holds a request until the handshake is done, then uses the proxy', async () => {
+        // Setup
+        chrome._setStorageData({ proxyEnabled: true });
+        await import('../../../src/background/background');
+
+        // Test
+        const onAnswer = send(REQUEST);
+        await settle();
+        const answersBeforeHandshake = onAnswer.mock.calls.length;
+        answerInit(INIT_OK);
+        await settle();
+
+        // Asserts
+        expect(answersBeforeHandshake).toBe(0);
+        expect(posted).toEqual(['init', 'rest']);
+        expect(fetch).not.toHaveBeenCalled();
+    });
+
+    it('holds requests for 2 seconds only when the proxy never answers', async () => {
+        // Setup
+        vi.useFakeTimers();
+        chrome._setStorageData({ proxyEnabled: true });
+        await import('../../../src/background/background');
+
+        // Test
+        send(REQUEST);
+        await vi.advanceTimersByTimeAsync(1999);
+        const sentBeforeLimit = vi.mocked(fetch).mock.calls.length;
+        await vi.advanceTimersByTimeAsync(1);
+        const sentAtLimit = vi.mocked(fetch).mock.calls.length;
+        send(REQUEST);
+        await vi.advanceTimersByTimeAsync(0);
+
+        // Asserts: the limit is shared, so a later request is not held again
+        expect(sentBeforeLimit).toBe(0);
+        expect(sentAtLimit).toBe(1);
+        expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('tells pages when the proxy connects and when it drops unexpectedly', async () => {
+        // Setup
+        chrome._setStorageData({ proxyEnabled: true });
+        await import('../../../src/background/background');
+        await settle();
+
+        // Test
+        answerInit(INIT_OK);
+        await settle();
+        dropProxy();
+
+        // Asserts
+        expect(getPublishedStatuses()).toEqual([
+            { type: 'proxyStatus', connected: true, httpPort: 8080, version: '1.0' },
+            { type: 'proxyStatus', connected: false, httpPort: null, version: null },
+        ]);
+    });
+
+    it('tells pages when a user disconnects the proxy', async () => {
+        // Setup
+        chrome._setStorageData({ proxyEnabled: true });
+        await import('../../../src/background/background');
+        await settle();
+        answerInit(INIT_OK);
+        await settle();
+
+        // Test
+        send({ type: 'disconnectProxy' });
+
+        // Asserts
+        expect(getPublishedStatuses().at(-1)).toMatchObject({ connected: false });
+    });
+
+    it('tells pages the proxy is gone when a restarted worker cannot reach it', async () => {
+        // Setup
+        chrome._setStorageData({ proxyEnabled: true });
+        connectNative.mockImplementation(() => {
+            throw new Error('Native messaging host not found');
+        });
+
+        // Test
+        await import('../../../src/background/background');
+        await settle();
+
+        // Asserts
+        expect(getPublishedStatuses()).toEqual([
+            { type: 'proxyStatus', connected: false, httpPort: null, version: null },
+        ]);
     });
 });

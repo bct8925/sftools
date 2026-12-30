@@ -74,7 +74,7 @@ if (authCode) {
 }
 ```
 
-These pages have no `ProxyProvider`, so call `settleProxyStatus(false)` before the first `smartFetch`. Otherwise that request waits 2 seconds for a proxy status that never comes.
+These pages have no `ProxyProvider`. They need none for requests: `smartFetch` leaves the route to the service worker.
 
 ## Page Descriptions
 

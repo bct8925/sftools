@@ -50,7 +50,7 @@ export interface ExtensionTestContext {
     pageErrors: Error[];
     /** Live mode only: the orgs whose connections are stored in the extension */
     liveOrgs: { primary: LiveOrg; second: LiveOrg | null } | null;
-    /** Live mode only: the browser profile, where native messaging hosts can be installed */
+    /** The browser profile, where native messaging hosts can be installed */
     userDataDir: string;
 }
 
@@ -79,7 +79,8 @@ beforeAll(async () => {
         return;
     }
 
-    const loaded = await loadExtension();
+    userDataDir = mkdtempSync(path.join(tmpdir(), 'sftools-test-profile-'));
+    const loaded = await loadExtension({ userDataDir });
     context = loaded.context;
     serviceWorker = loaded.serviceWorker;
     extensionId = loaded.extensionId;

@@ -2,6 +2,7 @@
 // Handles communication with the local proxy via Chrome Native Messaging
 
 import { buildMaybeSentMessage, MaybeSentError } from '../lib/maybe-sent';
+import type { ProxyStatusMessage } from '../types/proxy';
 import { debugInfo } from './debug';
 
 const NATIVE_HOST_NAME = 'com.sftools.proxy';
@@ -130,6 +131,7 @@ export function connectNative(): Promise<InitResponse> {
                     pending.reject(new MaybeSentError('The proxy disconnected before answering'));
                 }
                 pendingRequests.clear();
+                publishProxyStatus();
             });
 
             // Perform init handshake to get HTTP server info
@@ -141,7 +143,7 @@ export function connectNative(): Promise<InitResponse> {
                         proxyVersion = initResponse.version || null;
                         debugInfo(`Proxy connected: HTTP server on port ${proxyHttpPort}`);
 
-                        chrome.storage.local.set({ proxyConnected: true });
+                        publishProxyStatus();
                         resolve(initResponse);
                     } else {
                         throw new Error(initResponse.error || 'Init failed');
@@ -154,6 +156,7 @@ export function connectNative(): Promise<InitResponse> {
                 });
         } catch (err) {
             console.error('Failed to connect to native host:', err);
+            publishProxyStatus();
             resolve({ success: false, error: (err as Error).message });
         }
     });
@@ -170,7 +173,20 @@ export function disconnectNative(): void {
     proxyHttpPort = null;
     proxySecret = null;
     proxyVersion = null;
-    chrome.storage.local.set({ proxyConnected: false });
+    publishProxyStatus();
+}
+
+/** Tell every open page the proxy status, so none has to remember an old answer */
+function publishProxyStatus(): void {
+    const message: ProxyStatusMessage = {
+        type: 'proxyStatus',
+        connected: isProxyConnected(),
+        httpPort: proxyHttpPort,
+        version: proxyVersion,
+    };
+    chrome.runtime.sendMessage(message).catch(() => {
+        /* no page is open */
+    });
 }
 
 /**

@@ -98,7 +98,6 @@ describe('a request handed to the proxy', () => {
         await import('../../../src/background/background');
         pageFetch = await import('../../../src/api/fetch');
         await chrome.runtime.sendMessage({ type: 'connectProxy' });
-        pageFetch.settleProxyStatus(true);
     });
 
     afterEach(() => {
@@ -170,7 +169,7 @@ describe('a request handed to the proxy', () => {
             error: expect.stringMatching(CHECK_FIRST),
         });
         expect(chrome.runtime.sendMessage).toHaveBeenLastCalledWith(
-            expect.objectContaining({ type: 'proxyFetch' })
+            expect.objectContaining({ type: 'fetch' })
         );
     });
 

@@ -4,6 +4,11 @@ import { flattenColumnMetadata, type QueryColumn } from '../../lib/column-utils'
 import { executeQueryWithColumns, fetchQueryMore, getObjectDescribe } from '../../api/salesforce';
 import type { FieldDescribe, SObject } from '../../types/salesforce';
 import { useToast } from '../../contexts/ToastContext';
+import {
+    getRequestConnection,
+    isActiveResultConnection,
+    type ResultConnection,
+} from './result-connection';
 
 interface UseQueryExecutionOptions {
     editorRef: React.RefObject<{ getValue(): string } | null>;
@@ -21,6 +26,7 @@ interface UseQueryExecutionOptions {
             objectName: string | null;
             isEditable: boolean;
             fieldDescribe: Record<string, FieldDescribe> | null;
+            connection: ResultConnection | null;
         }
     ) => void;
     appendResults: (
@@ -49,7 +55,10 @@ interface UseQueryExecutionOptions {
  * Extracted from QueryTab to reduce complexity.
  */
 export function useQueryExecution(options: UseQueryExecutionOptions) {
-    const { isAuthenticated } = useConnection();
+    const { isAuthenticated, activeConnection } = useConnection();
+    // A ref, so a callback the editor kept from an earlier render still reads the current label
+    const labelRef = useRef('');
+    labelRef.current = activeConnection?.label ?? '';
     const toast = useToast();
     const activeToastRef = useRef<string | null>(null);
 
@@ -90,6 +99,7 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
                 toast.dismiss(activeToastRef.current);
             }
             activeToastRef.current = toast.show('Loading...', 'loading');
+            const connection = getRequestConnection(labelRef.current);
 
             try {
                 const result = await executeQueryWithColumns(
@@ -133,6 +143,8 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
                     objectName: result.entityName,
                     isEditable: canEdit && fieldDescribe !== null,
                     fieldDescribe,
+                    // A switch part way through leaves it unknown where the rows came from
+                    connection: isActiveResultConnection(connection) ? connection : null,
                 });
 
                 toast.update(activeToastRef.current!, `${result.totalSize} record(s)`, 'success');

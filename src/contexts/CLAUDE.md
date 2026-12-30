@@ -116,6 +116,10 @@ function ConnectionManager() {
 }
 ```
 
+### Confirming a Switch
+
+`setActiveConnection(conn)` first asks the user when a Tool holds unsaved changes (`useUnsavedChanges`), and does nothing if they cancel. `null`, removal and storage updates change the Active Connection without asking, so a Tool that keeps data from a Connection must still refuse to write it to another one.
+
 ### Connection Auto-Selection
 
 `refreshConnections()` centralizes all initialization and auto-selection logic:

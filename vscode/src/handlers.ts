@@ -89,16 +89,6 @@ export function createRequestHandler(deps: HandlerDeps): RequestHandler {
                     },
                     connectionId: message.connectionId as string | null,
                 });
-            case 'proxyFetch':
-                return http.fetch({
-                    url: message.url as string,
-                    options: {
-                        method: message.method as string | undefined,
-                        headers: message.headers as Record<string, string> | undefined,
-                        body: message.body,
-                    },
-                    connectionId: message.connectionId as string | null,
-                });
 
             case 'connectProxy':
             case 'checkProxyConnection':

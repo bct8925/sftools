@@ -9,6 +9,9 @@ vi.mock('../../../src/api/fetch.js', () => ({
 }));
 
 vi.mock('../../../src/auth/auth.js', () => ({
+    getActiveConnectionId: vi.fn(),
+    getActiveConnectionLabel: vi.fn(),
+    getConnectionSwitchSignal: vi.fn(() => new AbortController().signal),
     getAuthorizationHeader: vi.fn().mockReturnValue('Bearer test-token'),
     getInstanceUrl: vi.fn().mockReturnValue('https://test.salesforce.com'),
 }));
@@ -308,7 +311,8 @@ describe('publishPlatformEvent', () => {
                     Field1__c: 'value1',
                     Field2__c: 'value2',
                 }),
-            }
+            },
+            undefined
         );
     });
 

@@ -118,15 +118,18 @@ describe('debug-logs', () => {
             await getDebugLogsSince(sinceISO);
 
             expect(salesforceRequest).toHaveBeenCalledWith(
-                expect.stringContaining('/tooling/query/')
+                expect.stringContaining('/tooling/query/'),
+                expect.anything()
             );
             // Check the query includes the date filter
             expect(salesforceRequest).toHaveBeenCalledWith(
-                expect.stringContaining(encodeURIComponent('StartTime >='))
+                expect.stringContaining(encodeURIComponent('StartTime >=')),
+                expect.anything()
             );
             // Check it orders by StartTime DESC
             expect(salesforceRequest).toHaveBeenCalledWith(
-                expect.stringContaining(encodeURIComponent('ORDER BY StartTime DESC'))
+                expect.stringContaining(encodeURIComponent('ORDER BY StartTime DESC')),
+                expect.anything()
             );
         });
 

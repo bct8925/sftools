@@ -9,7 +9,7 @@ import {
     deleteDebugLogs,
     deleteAllTraceFlags,
 } from '../../api/salesforce';
-import { ConnectionRun, ConnectionSwitchedError } from '../../api/connection-run';
+import { ConnectionRun, ConnectionSwitchedError, isStoppedRead } from '../../api/connection-run';
 import type { SObject } from '../../types/salesforce';
 import { SearchBox, type SearchBoxRenderData } from '../utils-tools/SearchBox';
 import { ButtonIcon } from '../button-icon/ButtonIcon';
@@ -50,6 +50,10 @@ export function DebugLogsSettingsModal({ onClose }: DebugLogsSettingsModalProps)
     // An error toast closes itself, too soon to read which org to check
     const reportError = useCallback(
         (toastId: string, error: Error) => {
+            if (isStoppedRead(error)) {
+                toast.dismiss(toastId);
+                return;
+            }
             toast.update(toastId, error.message, 'error');
             if (error instanceof ConnectionSwitchedError) {
                 alert(error.message);
@@ -68,7 +72,7 @@ export function DebugLogsSettingsModal({ onClose }: DebugLogsSettingsModalProps)
         setEnableForMeLoading(true);
 
         try {
-            const run = new ConnectionRun();
+            const run = new ConnectionRun({ changesData: true });
             const userId = await getCurrentUserId(run);
             await enableTraceFlagForUser(userId, run);
             toast.update(id, 'Trace flag enabled for 30 minutes', 'success');

@@ -277,7 +277,7 @@ export async function deleteDebugLogs(
  * @deprecated Use getDebugLogStats() + deleteDebugLogs() for better UX
  */
 export async function deleteAllDebugLogs(): Promise<{ deletedCount: number }> {
-    const run = new ConnectionRun();
+    const run = new ConnectionRun({ changesData: true });
     const stats = await getDebugLogStats(run);
     return deleteDebugLogs(stats.logIds, run);
 }
@@ -287,7 +287,7 @@ export async function deleteAllDebugLogs(): Promise<{ deletedCount: number }> {
  */
 export async function enableTraceFlagForUser(
     userId: string,
-    run = new ConnectionRun()
+    run = new ConnectionRun({ changesData: true })
 ): Promise<string> {
     const now = getNowISO();
     const thirtyMinutesFromNow = getISODateFromNow(30);
@@ -341,7 +341,7 @@ export async function enableTraceFlagForUser(
  * Delete all TraceFlag records
  */
 export async function deleteAllTraceFlags(): Promise<{ deletedCount: number }> {
-    const run = new ConnectionRun();
+    const run = new ConnectionRun({ changesData: true });
     const query = encodeURIComponent('SELECT Id FROM TraceFlag');
     const response = await salesforceRequest<QueryResult<{ Id: string }>>(
         `/services/data/v${API_VERSION}/tooling/query/?q=${query}`,
@@ -365,12 +365,16 @@ export async function deleteAllTraceFlags(): Promise<{ deletedCount: number }> {
  * Get debug logs created since a specific time
  * Results ordered by StartTime descending (newest first)
  */
-export async function getDebugLogsSince(sinceISO: string): Promise<DebugLogEntry[]> {
+export async function getDebugLogsSince(
+    sinceISO: string,
+    run?: ConnectionRun
+): Promise<DebugLogEntry[]> {
     const query = encodeURIComponent(
         `SELECT Id, LogUser.Name, LogLength, Operation, Request, Status, StartTime FROM ApexLog WHERE StartTime >= ${sinceISO} ORDER BY StartTime DESC`
     );
     const response = await salesforceRequest<QueryResult<DebugLogEntry>>(
-        `/services/data/v${API_VERSION}/tooling/query/?q=${query}`
+        `/services/data/v${API_VERSION}/tooling/query/?q=${query}`,
+        { run }
     );
 
     return response.json?.records ?? [];

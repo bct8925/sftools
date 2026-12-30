@@ -123,6 +123,10 @@ await ensureTraceFlag(userId, run);
   Its message is written for the user. A token refresh is not a switch.
 - A request made without a run is a run of one: an answer arriving after a switch is thrown away.
 - Use `run.connectionId`, never `getActiveConnectionId()`, for anything cached or stored mid-run.
+- A stopped read leaves no trace under the new org: check `isStoppedRead(error)` first in a
+  catch, and don't touch the loading state the new org's load now owns (`run.isStopped`).
+  Only work that changes data tells the user to check the old org. Any non-GET marks a run;
+  pass `{ changesData: true }` when such work starts with a read or is a GET (Apex).
 - `run.signal` aborts at the moment of the switch, for work that waits or cancels by signal.
 - `run.forCleanup()` still reaches the run's own org, to abort a Bulk Job it created. A request
   that creates something to undo needs `keepLateAnswer: true` so its id isn't thrown away.

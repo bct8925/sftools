@@ -198,7 +198,8 @@ export async function executeAnonymousApex(
     onProgress?: (message: string) => void,
     debug = false
 ): Promise<ExecuteAnonymousResult> {
-    const run = new ConnectionRun();
+    // Apex can change anything, though it is sent as a GET
+    const run = new ConnectionRun({ changesData: true });
     if (debug) {
         // Step 1: Setup trace flag
         onProgress?.('Setting up trace...');

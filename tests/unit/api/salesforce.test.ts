@@ -680,7 +680,8 @@ describe('salesforce', () => {
                 expect.objectContaining({
                     method: 'POST',
                     body: JSON.stringify({ Field__c: 'value' }),
-                })
+                }),
+                'conn-123'
             );
             expect(result.success).toBe(true);
             expect(result.id).toBe('e01abc');

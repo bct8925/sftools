@@ -13,6 +13,22 @@ import { smartFetch, type FetchOptions, type FetchResponse } from './fetch';
 /** Thrown when the user switched org, which stops the run */
 export class ConnectionSwitchedError extends Error {
     name = 'ConnectionSwitchedError';
+
+    constructor(
+        message: string,
+        /** True when the run was only reading, so there is nothing for the user to check */
+        readonly isRead: boolean
+    ) {
+        super(message);
+    }
+}
+
+/**
+ * A read stopped by a switch must leave no trace under the new org: no error, and no change
+ * to what the screen shows. Callers check this first when they catch an API error.
+ */
+export function isStoppedRead(error: unknown): boolean {
+    return error instanceof ConnectionSwitchedError && error.isRead;
 }
 
 interface Credentials {
@@ -33,6 +49,15 @@ export class ConnectionRun {
     /** Aborts when the user switches org, for work that waits or cancels by signal */
     readonly signal = getConnectionSwitchSignal();
     private isCleanup = false;
+    private isChanging: boolean;
+
+    /**
+     * @param changesData Set for work that changes the org but starts with a read. Any
+     * request other than a GET marks the run by itself.
+     */
+    constructor({ changesData = false } = {}) {
+        this.isChanging = changesData;
+    }
 
     get isStopped(): boolean {
         return !this.isCleanup && this.hasSwitched;
@@ -42,10 +67,14 @@ export class ConnectionRun {
     assertActive(): void {
         if (!this.isStopped) return;
 
+        if (!this.isChanging) {
+            throw new ConnectionSwitchedError('Stopped because you switched org.', true);
+        }
         const host = this.instanceUrl.replace('https://', '');
         const org = this.label === host ? host : `${this.label} (${host})`;
         throw new ConnectionSwitchedError(
-            `Stopped because you switched org. Some of it may have gone through. Check ${org}.`
+            `Stopped because you switched org. Some of it may have gone through. Check ${org}.`,
+            false
         );
     }
 
@@ -64,6 +93,10 @@ export class ConnectionRun {
      * Call assertActive() before using the answer: the user may have switched meanwhile.
      */
     async send(endpoint: string, options: FetchOptions): Promise<FetchResponse> {
+        // Before the check: a change the switch blocked must still be reported
+        if (options.method && options.method !== 'GET') {
+            this.isChanging = true;
+        }
         this.assertActive();
         // Read live credentials without awaiting, so no switch can slip in before the send
         const { instanceUrl, authorization } = this.hasSwitched

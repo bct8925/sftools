@@ -7,6 +7,7 @@ import { Modal } from '../modal/Modal';
 import { ButtonIcon } from '../button-icon/ButtonIcon';
 import { DebugLogsSettingsModal } from './DebugLogsSettingsModal';
 import { getDebugLogsSince, getLogBody, type DebugLogEntry } from '../../api/debug-logs';
+import { isStoppedRead } from '../../api/connection-run';
 import { getInstanceUrl, getAccessToken, getActiveConnectionId } from '../../auth/auth';
 import { filterLines } from '../../lib/apex-utils';
 import { getNowISO } from '../../lib/date-utils';
@@ -161,6 +162,10 @@ export function DebugLogsTab() {
             setLogs(newLogs);
             toast.dismiss(id);
         } catch (error) {
+            if (isStoppedRead(error)) {
+                toast.dismiss(id);
+                return;
+            }
             toast.update(id, (error as Error).message, 'error');
         } finally {
             setIsLoading(false);
@@ -192,6 +197,10 @@ export function DebugLogsTab() {
                 setOpenedLogIds(prev => new Set(prev).add(logId));
                 toast.dismiss(id);
             } catch (error) {
+                if (isStoppedRead(error)) {
+                    toast.dismiss(id);
+                    return;
+                }
                 toast.update(id, (error as Error).message, 'error');
             } finally {
                 setIsLoading(false);

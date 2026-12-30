@@ -12,7 +12,7 @@ import { smartFetch, type FetchOptions } from '../../../src/api/fetch';
 import { ConnectionRun } from '../../../src/api/connection-run';
 import { abortBulkIngestJob, executeBulkIngest } from '../../../src/api/bulk-ingest';
 import { executeBulkQueryExport } from '../../../src/api/bulk-query';
-import { executeAnonymousApex, getObjectDescribe } from '../../../src/api/salesforce';
+import { executeAnonymousApex, getObjectDescribe, updateRecord } from '../../../src/api/salesforce';
 import { salesforceRequest } from '../../../src/api/salesforce-request';
 import { onAuthExpired, setActiveConnection } from '../../../src/auth/auth';
 import { createMockConnection } from '../mocks/salesforce';
@@ -32,6 +32,8 @@ const orgB = createMockConnection({
 
 const STOPPED =
     'Stopped because you switched org. Some of it may have gone through. Check ada@a.example (a.my.salesforce.com).';
+
+const STOPPED_READ = 'Stopped because you switched org.';
 
 interface SentRequest {
     method: string;
@@ -207,7 +209,7 @@ describe('switching org during a run', () => {
         const describeRun = getObjectDescribe('Account');
 
         // Asserts
-        await expect(describeRun).rejects.toThrow(STOPPED);
+        await expect(describeRun).rejects.toMatchObject({ message: STOPPED_READ, isRead: true });
         const stored = await chrome.storage.local.get([
             'describeCache_conn-a',
             'describeCache_conn-b',
@@ -236,6 +238,17 @@ describe('switching org during a run', () => {
         expect(sentToB()).toEqual([]);
     });
 
+    it('tells the user to check the old org when a single write is switched', async () => {
+        // Setup
+        mockOrg(() => setActiveConnection(orgB));
+
+        // Test
+        const save = updateRecord('Account', '001', { Name: 'x' });
+
+        // Asserts
+        await expect(save).rejects.toMatchObject({ message: STOPPED, isRead: false });
+    });
+
     it('reports a 401 against the Connection the request was made for', async () => {
         // Setup
         const expired: (string | null)[] = [];
@@ -249,7 +262,7 @@ describe('switching org during a run', () => {
         const request = salesforceRequest('/services/data/');
 
         // Asserts
-        await expect(request).rejects.toThrow(STOPPED);
+        await expect(request).rejects.toThrow(STOPPED_READ);
         expect(expired).toEqual(['conn-a']);
     });
 

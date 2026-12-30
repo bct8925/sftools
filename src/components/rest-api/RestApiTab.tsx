@@ -3,6 +3,7 @@ import { CodeEditor, type CodeEditorRef } from '../code-editor/CodeEditor';
 import { RestApiHistory, type RestApiHistoryRef, type RestApiRequest } from './RestApiHistory';
 import { useConnection } from '../../contexts/ConnectionContext';
 import { executeRestRequest } from '../../api/salesforce';
+import { isStoppedRead } from '../../api/connection-run';
 import { shouldShowBody } from '../../lib/rest-api-utils';
 import type { RestApiResponse } from '../../types/salesforce';
 import { CollapseChevron } from '../collapse-chevron/CollapseChevron';
@@ -11,6 +12,8 @@ import styles from './RestApiTab.module.css';
 import { storage } from '../../platform';
 
 type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+
+const RESPONSE_PLACEHOLDER = '// Response will appear here';
 
 /**
  * REST API Explorer Tab - Send HTTP requests to Salesforce REST API
@@ -137,6 +140,11 @@ export function RestApiTab() {
             const request = JSON.stringify({ method, url: urlValue, ...(body && { body }) });
             await historyRef.current?.saveToHistory(request);
         } catch (error) {
+            if (isStoppedRead(error)) {
+                toast.dismiss(id);
+                responseEditorRef.current?.setValue(RESPONSE_PLACEHOLDER);
+                return;
+            }
             toast.show('Client Error', 'error');
             responseEditorRef.current?.setValue(`Error: ${(error as Error).message}`);
             console.error('REST API Error:', error);
@@ -228,7 +236,7 @@ export function RestApiTab() {
                     <CodeEditor
                         ref={responseEditorRef}
                         language="json"
-                        value="// Response will appear here"
+                        value={RESPONSE_PLACEHOLDER}
                         readonly
                         resizable={false}
                         className={styles.responseEditor}

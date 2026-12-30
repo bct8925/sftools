@@ -8,6 +8,7 @@ import {
     updateFormulaField,
     getObjectDescribe,
 } from '../../api/salesforce';
+import { isStoppedRead } from '../../api/connection-run';
 import {
     textBeforeCursorOnLine,
     type CompletionSource,
@@ -526,6 +527,10 @@ export function FormulaEditor({
                 editorRef.current?.setValue(metadata.formula || '');
                 setStatus({ text: '', type: '' });
             } catch (err) {
+                if (isStoppedRead(err)) {
+                    setStatus({ text: '', type: '' });
+                    return;
+                }
                 const message = err instanceof Error ? err.message : 'Unknown error';
                 setStatus({ text: `Error loading formula: ${message}`, type: 'error' });
             } finally {

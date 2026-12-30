@@ -4,7 +4,7 @@ import { useConnection } from '../../contexts/ConnectionContext';
 import { useToast } from '../../contexts/ToastContext';
 import { getGlobalDescribe, getObjectDescribe } from '../../api/salesforce';
 import { executeBulkIngest, abortBulkIngestJob } from '../../api/salesforce';
-import { ConnectionSwitchedError } from '../../api/connection-run';
+import { ConnectionRun, isStoppedRead } from '../../api/connection-run';
 import { reconstructCsv, splitCsvIntoChunks } from '../../lib/csv-parse';
 import {
     getEligibleFields,
@@ -75,16 +75,20 @@ export function DataImportTab() {
     useEffect(() => {
         if (!connectionId) {
             setObjects([]);
+            setObjectsLoading(false);
             return;
         }
         setObjectsLoading(true);
-        getGlobalDescribe()
+        const run = new ConnectionRun();
+        getGlobalDescribe(false, run)
             .then(result => setObjects(result.sobjects))
             .catch(error => {
-                // The new Connection's load owns the list
-                if (!(error instanceof ConnectionSwitchedError)) setObjects([]);
+                if (!isStoppedRead(error)) setObjects([]);
             })
-            .finally(() => setObjectsLoading(false));
+            .finally(() => {
+                // After a switch, the new Connection's load owns the loading state
+                if (!run.isStopped) setObjectsLoading(false);
+            });
     }, [connectionId]);
 
     // Load object fields when object changes (stale-request guard)

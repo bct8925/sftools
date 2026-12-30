@@ -9,7 +9,7 @@ Developer tools for Salesforce, built as a Chrome extension.
 - **SOQL Query Editor** - Write and execute SOQL queries with syntax highlighting, tabbed results, and bulk query export
 - **Anonymous Apex** - Execute Apex code with output display and execution history
 - **REST API Explorer** - Make REST API calls to any Salesforce endpoint with a built-in Monaco editor
-- **Event Streaming** - Subscribe to Platform Events, Change Data Capture, and PushTopics via an optional native proxy
+- **Event Streaming** - Subscribe to Platform Events, PushTopics, and System Topics via an optional native proxy
 - **Schema Browser** - Browse object metadata, fields, and relationships
 - **Record Viewer** - View and edit individual record fields directly from any Salesforce page
 - **Utility Tools** - Debug log management, flow cleanup, and more

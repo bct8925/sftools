@@ -85,22 +85,23 @@ The page for viewing and editing the fields of one Salesforce record.
 _Avoid_: Record page
 
 **Bulk Export**:
-Running a query as a Salesforce bulk job and saving the full result as a CSV file.
+Running a query as a **Bulk Job** and saving the full result as a CSV file.
 
 **Data Import**:
-Loading a CSV file into one Salesforce object with one **Import Operation**. A large file runs as several **Import Jobs**.
+Loading a CSV file into one Salesforce object with one **Import Operation**. A large file runs as several **Bulk Jobs**.
 
 **Import Operation**:
 What a **Data Import** does with each row: insert, update, upsert or delete.
 
-**Import Job**:
-One Salesforce bulk job that handles part or all of a **Data Import**.
+**Bulk Job**:
+One job that Salesforce runs through its Bulk API. A **Bulk Export** is one **Bulk Job**, and a **Data Import** is one or more.
+_Avoid_: Import job
 
 **Job Size**:
-The most rows one **Import Job** may hold. The user sets it, and a file with more rows becomes several **Import Jobs**. Not the same as **Batch Size**.
+The most rows one **Bulk Job** may hold. The user sets it, and a file with more rows becomes several **Bulk Jobs**. Not the same as **Batch Size**.
 
 **Batch Size**:
-The number of rows in each batch inside a single bulk job. The user could set it in Salesforce's Bulk API v1. Bulk API v2, which **Data Import** uses, has no such setting, so **Job Size** does a similar task by making more jobs.
+The number of rows in each batch inside a single **Bulk Job**. The user could set it in Salesforce's Bulk API v1. Bulk API v2, which **Data Import** uses, has no such setting, so **Job Size** does a similar task by making more jobs.
 
 **Column Mapping**:
 The match between one CSV column and the Salesforce field it loads into, made automatically or by the user.

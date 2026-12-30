@@ -44,6 +44,8 @@ vi.mock('../../../src/api/fetch.js', () => ({
 }));
 
 vi.mock('../../../src/auth/auth.js', () => ({
+    getActiveConnectionLabel: vi.fn(),
+    getConnectionSwitchSignal: vi.fn(() => new AbortController().signal),
     getAuthorizationHeader: vi.fn(),
     getInstanceUrl: vi.fn(),
     getActiveConnectionId: vi.fn(),
@@ -141,7 +143,8 @@ describe('salesforce', () => {
 
             expect(userId).toBe('005XXXXXXXXXXXXXXX');
             expect(salesforceRequest).toHaveBeenCalledWith(
-                expect.stringContaining('/chatter/users/me')
+                expect.stringContaining('/chatter/users/me'),
+                expect.anything()
             );
         });
     });
@@ -176,7 +179,10 @@ describe('salesforce', () => {
             const result = await getGlobalDescribe();
 
             expect(result.sobjects).toHaveLength(2);
-            expect(salesforceRequest).toHaveBeenCalledWith(expect.stringContaining('/sobjects'));
+            expect(salesforceRequest).toHaveBeenCalledWith(
+                expect.stringContaining('/sobjects'),
+                expect.anything()
+            );
 
             // Verify it was cached (using per-connection key format)
             const storage = chrome._getStorageData();
@@ -228,7 +234,8 @@ describe('salesforce', () => {
             expect(result.name).toBe('Contact');
             expect(result.fields).toHaveLength(2);
             expect(salesforceRequest).toHaveBeenCalledWith(
-                expect.stringContaining('/sobjects/Contact/describe')
+                expect.stringContaining('/sobjects/Contact/describe'),
+                expect.anything()
             );
 
             // Verify it was cached (using per-connection key format)
@@ -460,7 +467,8 @@ describe('salesforce', () => {
             await executeQueryWithColumns('SELECT Id FROM ApexClass', true);
 
             expect(salesforceRequest).toHaveBeenCalledWith(
-                expect.stringContaining('/tooling/query/')
+                expect.stringContaining('/tooling/query/'),
+                expect.anything()
             );
         });
 
@@ -498,7 +506,8 @@ describe('salesforce', () => {
                         Accept: 'application/json',
                         'Content-Type': 'application/json',
                     }),
-                })
+                }),
+                expect.anything()
             );
         });
 
@@ -856,7 +865,8 @@ describe('salesforce', () => {
             const result = await getBulkQueryJobStatus('750abc');
 
             expect(salesforceRequest).toHaveBeenCalledWith(
-                expect.stringContaining('/jobs/query/750abc')
+                expect.stringContaining('/jobs/query/750abc'),
+                expect.anything()
             );
             expect(result.state).toBe('JobComplete');
             expect(result.numberRecordsProcessed).toBe(1000);
@@ -1162,10 +1172,12 @@ describe('salesforce', () => {
             await getRecordWithRelationships('Contact', '003abc', fields);
 
             expect(salesforceRequest).toHaveBeenCalledWith(
-                expect.stringContaining('/sobjects/User/describe')
+                expect.stringContaining('/sobjects/User/describe'),
+                expect.anything()
             );
             expect(salesforceRequest).toHaveBeenCalledWith(
-                expect.stringContaining('/sobjects/Account/describe')
+                expect.stringContaining('/sobjects/Account/describe'),
+                expect.anything()
             );
         });
 
@@ -1217,7 +1229,8 @@ describe('salesforce', () => {
             await getRecordWithRelationships('Contact', '003abc', fields);
 
             expect(salesforceRequest).toHaveBeenLastCalledWith(
-                expect.stringContaining('Account.Name')
+                expect.stringContaining('Account.Name'),
+                expect.anything()
             );
         });
 

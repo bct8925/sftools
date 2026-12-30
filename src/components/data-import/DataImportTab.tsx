@@ -4,6 +4,7 @@ import { useConnection } from '../../contexts/ConnectionContext';
 import { useToast } from '../../contexts/ToastContext';
 import { getGlobalDescribe, getObjectDescribe } from '../../api/salesforce';
 import { executeBulkIngest, abortBulkIngestJob } from '../../api/salesforce';
+import { ConnectionSwitchedError } from '../../api/connection-run';
 import { reconstructCsv, splitCsvIntoChunks } from '../../lib/csv-parse';
 import {
     getEligibleFields,
@@ -79,7 +80,10 @@ export function DataImportTab() {
         setObjectsLoading(true);
         getGlobalDescribe()
             .then(result => setObjects(result.sobjects))
-            .catch(() => setObjects([]))
+            .catch(error => {
+                // The new Connection's load owns the list
+                if (!(error instanceof ConnectionSwitchedError)) setObjects([]);
+            })
             .finally(() => setObjectsLoading(false));
     }, [connectionId]);
 

@@ -11,6 +11,7 @@ The `api/` directory contains all Salesforce REST API operations, request routin
 ```
 api/
 ├── salesforce-request.ts  # Authenticated REST wrapper
+├── connection-run.ts      # Keeps work with several steps on one Connection
 ├── salesforce.ts          # High-level API operations
 ├── fetch.ts               # Smart routing (proxy vs extension)
 ├── bulk-query.ts          # Bulk API v2 query export
@@ -106,6 +107,25 @@ try {
 // 401 errors trigger auth expiration flow
 // Other errors throw with Salesforce error message
 ```
+
+### connection-run.ts - One Connection for a Whole Run
+
+Work with several steps must not follow an org switch. Create one `ConnectionRun` when the work
+starts and pass it to every step:
+
+```typescript
+const run = new ConnectionRun();
+const userId = await getCurrentUserId(run);
+await ensureTraceFlag(userId, run);
+```
+
+- Once the user switches org, every step throws `ConnectionSwitchedError`, even after switching back.
+  Its message is written for the user. A token refresh is not a switch.
+- A request made without a run is a run of one: an answer arriving after a switch is thrown away.
+- Use `run.connectionId`, never `getActiveConnectionId()`, for anything cached or stored mid-run.
+- `run.signal` aborts at the moment of the switch, for work that waits or cancels by signal.
+- `run.forCleanup()` still reaches the run's own org, to abort a Bulk Job it created. A request
+  that creates something to undo needs `keepLateAnswer: true` so its id isn't thrown away.
 
 ### fetch.ts - Smart Fetch Routing
 

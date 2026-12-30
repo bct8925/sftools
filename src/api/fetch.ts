@@ -182,19 +182,21 @@ function isProxyConnectionError(response: FetchResponse): boolean {
  * Requests made while the page opens wait until the proxy status is known.
  * In VS Code there is no proxy: the extension host makes every request directly.
  */
-export async function smartFetch(url: string, options: FetchOptions = {}): Promise<FetchResponse> {
+export async function smartFetch(
+    url: string,
+    options: FetchOptions = {},
+    // The caller already built the URL and token, so keep their connection: the user can
+    // switch orgs while the request waits
+    connectionId: string | null = getActiveConnectionId()
+): Promise<FetchResponse> {
     // In headless test mode, use direct fetch
     if (!isExtensionContext()) {
         return directFetch(url, options);
     }
 
     if (getPlatform().kind === 'vscode') {
-        return extensionFetch(url, options);
+        return extensionFetch(url, options, connectionId);
     }
-
-    // The caller already built the URL and token, so keep their connection: the user can
-    // switch orgs while the request waits
-    const connectionId = getActiveConnectionId();
 
     if (!PROXY_CONNECTED) {
         await waitForProxyStatus();

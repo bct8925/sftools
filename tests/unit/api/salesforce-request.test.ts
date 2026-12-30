@@ -32,6 +32,8 @@ vi.mock('../../../src/api/fetch.js', () => ({
 }));
 
 vi.mock('../../../src/auth/auth.js', () => ({
+    getActiveConnectionLabel: vi.fn(),
+    getConnectionSwitchSignal: vi.fn(() => new AbortController().signal),
     getAuthorizationHeader: vi.fn(),
     getInstanceUrl: vi.fn(),
     getActiveConnectionId: vi.fn(),
@@ -75,7 +77,8 @@ describe('salesforce-request', () => {
 
             expect(smartFetch).toHaveBeenCalledWith(
                 'https://test.salesforce.com/services/data/v59.0/sobjects',
-                expect.any(Object)
+                expect.any(Object),
+                'conn-123'
             );
         });
 
@@ -90,7 +93,8 @@ describe('salesforce-request', () => {
 
             expect(smartFetch).toHaveBeenCalledWith(
                 'https://test.salesforce.com/services/data/v59.0/sobjects',
-                expect.any(Object)
+                expect.any(Object),
+                'conn-123'
             );
         });
 
@@ -109,7 +113,8 @@ describe('salesforce-request', () => {
                     headers: expect.objectContaining({
                         Authorization: 'Bearer test-token',
                     }),
-                })
+                }),
+                'conn-123'
             );
         });
 
@@ -129,7 +134,8 @@ describe('salesforce-request', () => {
                         'Content-Type': 'application/json',
                         Accept: 'application/json',
                     }),
-                })
+                }),
+                'conn-123'
             );
         });
 
@@ -151,7 +157,8 @@ describe('salesforce-request', () => {
                         Authorization: 'Bearer test-token',
                         'X-Custom-Header': 'custom-value',
                     }),
-                })
+                }),
+                'conn-123'
             );
         });
 
@@ -168,7 +175,8 @@ describe('salesforce-request', () => {
                 expect.any(String),
                 expect.objectContaining({
                     method: 'GET',
-                })
+                }),
+                'conn-123'
             );
         });
 
@@ -189,7 +197,8 @@ describe('salesforce-request', () => {
                 expect.objectContaining({
                     method: 'POST',
                     body: '{"Name":"Test"}',
-                })
+                }),
+                'conn-123'
             );
         });
 

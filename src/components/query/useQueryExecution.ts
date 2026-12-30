@@ -2,6 +2,7 @@ import { useCallback, useRef } from 'react';
 import { useConnection } from '../../contexts/ConnectionContext';
 import { flattenColumnMetadata, type QueryColumn } from '../../lib/column-utils';
 import { executeQueryWithColumns, fetchQueryMore, getObjectDescribe } from '../../api/salesforce';
+import { ConnectionRun } from '../../api/connection-run';
 import type { FieldDescribe, SObject } from '../../types/salesforce';
 import { useToast } from '../../contexts/ToastContext';
 
@@ -92,10 +93,12 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
             activeToastRef.current = toast.show('Loading...', 'loading');
 
             try {
+                const run = new ConnectionRun();
                 const result = await executeQueryWithColumns(
                     query,
                     options.useToolingApi,
-                    options.includeDeleted
+                    options.includeDeleted,
+                    run
                 );
 
                 // Process columns
@@ -114,7 +117,7 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
                 let fieldDescribe: Record<string, FieldDescribe> | null = null;
                 if (canEdit && result.entityName) {
                     try {
-                        const describe = await getObjectDescribe(result.entityName);
+                        const describe = await getObjectDescribe(result.entityName, false, run);
                         fieldDescribe = {};
                         for (const field of describe.fields) {
                             fieldDescribe[field.name] = field;
@@ -123,6 +126,9 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
                         // Failed to get metadata, disable editing
                     }
                 }
+
+                // The catch above also swallows a stopped run
+                run.assertActive();
 
                 options.setResults(tabId, {
                     records: result.records,

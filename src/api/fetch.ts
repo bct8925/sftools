@@ -2,6 +2,7 @@
 
 import { getActiveConnectionId, triggerAuthExpired } from '../auth/auth';
 import { debugInfo } from '../lib/debug';
+import { buildMaybeSentMessage } from '../lib/maybe-sent';
 import { getPlatform } from '../platform';
 
 // Test extension ID used by headless test mode
@@ -24,6 +25,10 @@ export interface FetchResponse {
     authExpired?: boolean;
     connectionId?: string;
     headers?: Record<string, string>;
+    /** The proxy got the request but gave no answer from Salesforce: never send it again */
+    maybeSent?: boolean;
+    /** The proxy never connected to Salesforce: safe to send directly. Opposite of maybeSent */
+    notSent?: boolean;
 }
 
 // --- Proxy Connection State ---
@@ -162,23 +167,22 @@ async function directFetch(url: string, options: FetchOptions = {}): Promise<Fet
 }
 
 /**
- * Detect proxy connectivity errors (not Salesforce API errors).
- * These indicate the proxy itself is unavailable, not that the API request failed.
+ * Detect a request that never left for Salesforce, so it is safe to send it directly instead.
  */
 function isProxyConnectionError(response: FetchResponse): boolean {
+    if (response.maybeSent) return false;
+    if (response.notSent) return true;
+
     // No HTTP status or status 0 with an error message indicates transport failure
     if (response.status === 0 && response.error) return true;
 
-    // Known proxy disconnect error messages
-    const proxyErrors = ['Proxy not connected', 'Native host disconnected', 'Request timeout'];
-    if (response.error && proxyErrors.some(msg => response.error!.includes(msg))) return true;
-
-    return false;
+    return !!response.error?.includes('Proxy not connected');
 }
 
 /**
  * Smart fetch: uses proxy if available, falls back to extensionFetch.
- * If the proxy returns a connectivity error, disables proxy and retries via extension.
+ * If the request never left for Salesforce, disables the proxy and sends it via the extension.
+ * A request the proxy may have got is never sent again, whatever its method.
  * Requests made while the page opens wait until the proxy status is known.
  * In VS Code there is no proxy: the extension host makes every request directly.
  */
@@ -209,10 +213,15 @@ export async function smartFetch(url: string, options: FetchOptions = {}): Promi
                 return extensionFetch(url, options, connectionId);
             }
             return response;
-        } catch {
-            debugInfo('[smartFetch] Proxy fetch threw, falling back to extension fetch');
-            PROXY_CONNECTED = false;
-            return extensionFetch(url, options, connectionId);
+        } catch (error) {
+            // The message may have reached the background before the channel failed
+            debugInfo('[smartFetch] Proxy fetch threw:', error);
+            return {
+                success: false,
+                status: 0,
+                maybeSent: true,
+                error: buildMaybeSentMessage('The extension stopped before answering'),
+            };
         }
     }
     return extensionFetch(url, options, connectionId);

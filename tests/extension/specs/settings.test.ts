@@ -1,9 +1,10 @@
 /**
  * Extension Settings persistence
  *
- * Test IDs: S-E-001, S-E-002
+ * Test IDs: S-E-001, S-E-002, S-E-003
  * - S-E-001: Changing the theme writes to the real chrome.storage.local and survives a reload
  * - S-E-002: A theme picked in one page recolors a second open page and moves its selector
+ * - S-E-003: A Connection edit in a page waits for a lock the service worker holds
  */
 
 import { describe, it, expect } from 'vitest';
@@ -53,5 +54,48 @@ describe('S-E-002: theme follows a change made in another page', () => {
         await otherPage.waitForSelector('html[data-theme="dark"]');
         await expect.poll(() => otherSettingsTab.getSelectedTheme()).toBe('dark');
         await otherPage.close();
+    });
+});
+
+describe('S-E-003: pages and the service worker change Connections one at a time', () => {
+    it('holds a page edit until the service worker releases the lock', async () => {
+        // Setup: the service worker takes the lock the page writes under
+        const { page, serviceWorker } = getExtensionContext();
+        const { settingsTab } = createPageObjects(page);
+        const getSavedLabel = () =>
+            serviceWorker.evaluate(async () => {
+                const { connections } = await chrome.storage.local.get(['connections']);
+                return (connections as { label: string }[])[0].label;
+            });
+        const countWaiting = () =>
+            serviceWorker.evaluate(async () => (await navigator.locks.query()).pending!.length);
+        await openApp();
+        await settingsTab.navigateTo();
+        const labelBefore = await getSavedLabel();
+        await serviceWorker.evaluate(
+            () =>
+                new Promise<void>(acquired => {
+                    void navigator.locks.request('sftools:connections', () => {
+                        acquired();
+                        return new Promise<void>(release =>
+                            Object.assign(globalThis, { releaseConnections: release })
+                        );
+                    });
+                })
+        );
+
+        // Test
+        await settingsTab.openEditConnectionModal();
+        // The Label field, the modal's first
+        await page.locator('input.input[type="text"]:visible').first().fill('Renamed');
+        await settingsTab.editSaveBtn.click();
+
+        // Asserts
+        await expect.poll(countWaiting).toBe(1);
+        expect(await getSavedLabel()).toBe(labelBefore);
+        await serviceWorker.evaluate(() =>
+            (globalThis as unknown as { releaseConnections: () => void }).releaseConnections()
+        );
+        await expect.poll(getSavedLabel).toBe('Renamed');
     });
 });

@@ -4,6 +4,7 @@ import {
     parseLightningUrl,
     findConnectionByDomain as findConnectionByDomainUtil,
 } from '../lib/background-utils';
+import { MaybeSentError } from '../lib/maybe-sent';
 import type { SalesforceConnection } from '../types/salesforce';
 import {
     connectNative,
@@ -139,6 +140,7 @@ interface FetchResponse {
     error?: string;
     authExpired?: boolean;
     connectionId?: string;
+    maybeSent?: boolean;
     [key: string]: unknown;
 }
 
@@ -363,7 +365,10 @@ async function fetchWithRetry(
             success: false,
             status: 0,
             error: (error as Error).message,
+            ...(error instanceof MaybeSentError && { maybeSent: true }),
         };
+        // TODO: on the direct route, a network failure after Salesforce got the request also
+        // ends up here, and a successful probe and refresh then send it a second time
         if (!hasAuth || !probeUrl || !(await isOriginAllowed(probeUrl))) {
             return networkError;
         }

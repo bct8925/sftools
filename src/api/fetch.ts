@@ -27,6 +27,8 @@ export interface FetchResponse {
     headers?: Record<string, string>;
     /** The proxy got the request but gave no answer from Salesforce: never send it again */
     maybeSent?: boolean;
+    /** The proxy never connected to Salesforce: safe to send directly. Opposite of maybeSent */
+    notSent?: boolean;
 }
 
 // --- Proxy Connection State ---
@@ -165,10 +167,11 @@ async function directFetch(url: string, options: FetchOptions = {}): Promise<Fet
 }
 
 /**
- * Detect a request the proxy never got, so it is safe to send it directly instead.
+ * Detect a request that never left for Salesforce, so it is safe to send it directly instead.
  */
 function isProxyConnectionError(response: FetchResponse): boolean {
     if (response.maybeSent) return false;
+    if (response.notSent) return true;
 
     // No HTTP status or status 0 with an error message indicates transport failure
     if (response.status === 0 && response.error) return true;
@@ -178,7 +181,7 @@ function isProxyConnectionError(response: FetchResponse): boolean {
 
 /**
  * Smart fetch: uses proxy if available, falls back to extensionFetch.
- * If the proxy never got the request, disables the proxy and sends it via the extension.
+ * If the request never left for Salesforce, disables the proxy and sends it via the extension.
  * A request the proxy may have got is never sent again, whatever its method.
  * Requests made while the page opens wait until the proxy status is known.
  * In VS Code there is no proxy: the extension host makes every request directly.

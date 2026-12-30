@@ -74,6 +74,7 @@ interface ProxyResponse {
     error?: string;
     status?: number;
     maybeSent?: boolean;
+    notSent?: boolean;
     largePayload?: string;
     [key: string]: unknown;
 }
@@ -283,9 +284,10 @@ export async function sendProxyRequest(message: ProxyRequest): Promise<ProxyResp
             : message;
     const response = await processResponse(await sendNativeMessage(outgoing));
 
-    // A REST answer with no HTTP status means the proxy's call failed, maybe after sending it.
-    // Decided here, so it also holds for proxies already installed.
-    if (message.type !== 'rest' || response.success || response.status !== undefined) {
+    // A REST answer with no HTTP status means the proxy's call failed, maybe after sending it,
+    // unless the proxy says notSent. Proxies installed before notSent never say it.
+    const isAnswered = response.success || response.status !== undefined;
+    if (message.type !== 'rest' || isAnswered || response.notSent) {
         return response;
     }
     return {

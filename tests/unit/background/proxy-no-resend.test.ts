@@ -227,6 +227,40 @@ describe('a request handed to the proxy', () => {
         expect(network).toHaveBeenCalledTimes(1);
     });
 
+    /** The answer of the real proxy REST handler when its fetch fails this way */
+    async function getProxyAnswer(cause: { code: string; syscall: string }) {
+        const { handleRest } = await import('../../../sftools-proxy/src/handlers/rest.js');
+        network.mockRejectedValueOnce(new TypeError('fetch failed', { cause }));
+        const proxyAnswer = await handleRest({ url: RECORD_URL, method: 'POST', body: '{}' });
+        network.mockClear();
+        return proxyAnswer;
+    }
+
+    it('goes directly once when the proxy never connected to Salesforce', async () => {
+        // Setup
+        const { response } = await send(RECORD_URL, '{}');
+
+        // Test
+        answer(await getProxyAnswer({ code: 'ENOTFOUND', syscall: 'getaddrinfo' }));
+
+        // Asserts
+        await expect(response).resolves.toMatchObject({ success: true, status: 200 });
+        expect(handedOver).toHaveLength(1);
+        expect(network).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not sent again when the connection was reset after sending', async () => {
+        // Setup
+        const { response } = await send(RECORD_URL, '{}');
+
+        // Test
+        answer(await getProxyAnswer({ code: 'ECONNRESET', syscall: 'read' }));
+
+        // Asserts
+        await expect(response).resolves.toMatchObject({ maybeSent: true });
+        expect(network).not.toHaveBeenCalled();
+    });
+
     it('goes directly instead when a large body cannot be uploaded to the proxy', async () => {
         // Setup
         network.mockRejectedValueOnce(new TypeError('Failed to fetch'));

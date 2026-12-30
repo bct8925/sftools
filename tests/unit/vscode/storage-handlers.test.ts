@@ -158,25 +158,15 @@ describe('createRequestHandler', () => {
         });
     });
 
-    it('routes fetch and proxyFetch to the host HTTP client', async () => {
+    it('routes fetch to the host HTTP client', async () => {
         const d = deps();
-        const handle = createRequestHandler(d);
-        await handle(
+        await createRequestHandler(d)(
             { type: 'fetch', url: 'u', options: { method: 'GET' }, connectionId: 'c' },
             'p1'
         );
-        await handle(
-            { type: 'proxyFetch', url: 'u', method: 'POST', body: 'b', connectionId: 'c' },
-            'p1'
-        );
-        expect(d.http.fetch).toHaveBeenNthCalledWith(1, {
+        expect(d.http.fetch).toHaveBeenCalledWith({
             url: 'u',
             options: { method: 'GET' },
-            connectionId: 'c',
-        });
-        expect(d.http.fetch).toHaveBeenNthCalledWith(2, {
-            url: 'u',
-            options: { method: 'POST', headers: undefined, body: 'b' },
             connectionId: 'c',
         });
     });

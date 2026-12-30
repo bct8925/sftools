@@ -3,7 +3,7 @@ import { useEffect, useRef, useCallback, useState, useMemo } from 'react';
 import { useConnection } from '../../contexts/ConnectionContext';
 import { useToast } from '../../contexts/ToastContext';
 import { getGlobalDescribe, getObjectDescribe } from '../../api/salesforce';
-import { executeBulkIngest, abortBulkIngestJob } from '../../api/salesforce';
+import { executeBulkIngest } from '../../api/salesforce';
 import { reconstructCsv, splitCsvIntoChunks } from '../../lib/csv-parse';
 import {
     getEligibleFields,
@@ -17,6 +17,7 @@ import { CsvUploadSection } from './CsvUploadSection';
 import { ColumnMappingSection } from './ColumnMappingSection';
 import { ImportSettingsSection } from './ImportSettingsSection';
 import { ExecuteSection } from './ExecuteSection';
+import { describeCounts, describeOutcome, hasRowProblems } from './outcome';
 import type { SObjectDescribe, FieldDescribe } from '../../types/salesforce';
 import type { ImportCsvMeta } from './useImportState';
 import styles from './DataImportTab.module.css';
@@ -44,9 +45,8 @@ export function DataImportTab() {
     // Raw CSV text lives here — NOT in reducer state (avoids copying large strings through reconciliation)
     const rawCsvRef = useRef<string | null>(null);
 
-    // For cancellation and active job tracking
-    const cancelledRef = useRef(false);
-    const activeJobIdRef = useRef<string | null>(null);
+    // Cancels the running Data Import
+    const runControllerRef = useRef<AbortController | null>(null);
 
     // Skip the re-mapping useEffect after handleCsvLoaded already computed mappings
     const skipRemapRef = useRef(false);
@@ -169,34 +169,35 @@ export function DataImportTab() {
     const handleExecute = useCallback(async () => {
         if (!rawCsvRef.current || !state.objectName) return;
 
-        cancelledRef.current = false;
-        activeJobIdRef.current = null;
+        const controller = new AbortController();
+        runControllerRef.current = controller;
         setJobPhase('running');
 
-        const toastId = toast.show('Creating import job...', 'loading');
+        const toastId = toast.show('Starting Data Import...', 'loading');
 
         try {
             const reconstructed = reconstructCsv(rawCsvRef.current, state.mappings);
             const chunks = splitCsvIntoChunks(reconstructed, state.batchSize);
 
-            const result = await executeBulkIngest(
+            const outcome = await executeBulkIngest(
                 {
                     object: state.objectName,
                     operation: state.operation,
                     externalIdFieldName: state.externalIdField ?? undefined,
                 },
                 chunks,
-                (_stage, message) => toast.update(toastId, message, 'loading'),
-                cancelledRef,
-                activeJobIdRef
+                {
+                    signal: controller.signal,
+                    onProgress: message => toast.update(toastId, message, 'loading'),
+                }
             );
 
             toast.update(
                 toastId,
-                `Import complete: ${result.successCount.toLocaleString()} succeeded, ${result.failureCount.toLocaleString()} failed`,
-                result.failureCount > 0 || result.unprocessedCount > 0 ? 'error' : 'success'
+                `${describeOutcome(outcome)}. ${describeCounts(outcome)}`,
+                hasRowProblems(outcome) ? 'error' : 'success'
             );
-            setJobResult(result);
+            setJobResult(outcome);
         } catch (err) {
             const message = (err as Error).message;
             toast.update(toastId, message, 'error');
@@ -215,12 +216,7 @@ export function DataImportTab() {
     ]);
 
     const handleCancel = useCallback(() => {
-        cancelledRef.current = true;
-        if (activeJobIdRef.current) {
-            abortBulkIngestJob(activeJobIdRef.current).catch(() => {
-                /* ignore */
-            });
-        }
+        runControllerRef.current?.abort();
     }, []);
 
     return (

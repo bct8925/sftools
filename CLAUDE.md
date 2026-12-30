@@ -38,6 +38,13 @@ npm run validate               # Auto-fix lint + format, then run all checks
 
 **Run `npm run validate` after changing code files (`.ts`, `.tsx`, `.js`, `.jsx`, `.css`). Skip for docs, config, or non-code changes.**
 
+### Worktrees
+
+```bash
+npm run clean:worktrees                 # List worktrees whose PR is merged
+npm run clean:worktrees -- --remove     # Remove them (keeps branches and unsaved files)
+```
+
 ### Pre-PR
 
 ```bash
@@ -58,6 +65,12 @@ Exports that exist solely for test access live in companion `.testing.ts` files 
 - Use Conventional Commits: `feat:`, `fix:`, `docs:`, `refactor:`
 - PRs require: passing tests, type checks, lint
 - Squash commits on merge
+
+## Project Records
+
+- **Glossary:** [GLOSSARY.md](GLOSSARY.md). Use its terms in code, UI text and docs.
+- **Decisions (ADRs):** [docs/adr/](docs/adr/)
+- **Directions:** [docs/directions/](docs/directions/), what may change later
 
 ## Security
 

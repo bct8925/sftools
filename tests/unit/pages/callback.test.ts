@@ -2,7 +2,7 @@
  * Tests for src/pages/callback/callback.ts: the request made on a page without a ProxyProvider
  *
  * Test IDs: CB-U-001
- * - CB-U-001: The username lookup is not held up by the wait for the proxy status
+ * - CB-U-001: The username lookup goes to the service worker, which picks the route
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -14,7 +14,7 @@ describe('OAuth callback page', () => {
 
     beforeEach(() => {
         vi.useFakeTimers();
-        // Reset modules so the page runs again and the proxy routing state starts fresh
+        // Reset modules so the page runs again
         vi.resetModules();
         // The mock default ID makes smartFetch use directFetch
         (chrome.runtime as { id: string }).id = 'real-extension-id';
@@ -28,7 +28,7 @@ describe('OAuth callback page', () => {
         vi.useRealTimers();
     });
 
-    it('CB-U-001: looks up the username without waiting for a proxy status', async () => {
+    it('CB-U-001: looks up the username through the service worker', async () => {
         // Setup
         chrome._setStorageData({ pendingAuth: { state: 'test-state', loginDomain: INSTANCE_URL } });
         chrome.runtime.sendMessage.mockResolvedValue({

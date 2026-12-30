@@ -146,16 +146,15 @@ describe('switching org during a run', () => {
     it('does not create the next Bulk Job when switched between jobs', async () => {
         // Setup
         mockOrg();
-        const onProgress = (stage: string) => {
-            const created = sent.filter(r => r.method === 'POST').length;
-            if (stage === 'creating' && created === 1) setActiveConnection(orgB);
+        const onProgress = (message: string) => {
+            if (message === 'Creating Bulk Job 2 of 2...') setActiveConnection(orgB);
         };
 
         // Test
         const run = executeBulkIngest(
             { object: 'Account', operation: 'insert' },
             ['Name\nx', 'Name\ny'],
-            onProgress
+            { onProgress }
         );
 
         // Asserts

@@ -375,4 +375,18 @@ describe('publishPlatformEvent', () => {
             error: null,
         });
     });
+
+    it('shows why a publish with no response failed', async () => {
+        const error = 'The request timed out after 30 seconds. The request may have gone through.';
+        vi.mocked(smartFetch).mockResolvedValue({
+            success: false,
+            status: 0,
+            maybeSent: true,
+            error,
+        });
+
+        const result = await publishPlatformEvent('MyEvent__e', { Field1__c: 'value1' });
+
+        expect(result).toEqual({ success: false, id: null, error });
+    });
 });

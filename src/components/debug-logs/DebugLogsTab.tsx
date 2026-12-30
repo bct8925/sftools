@@ -7,12 +7,11 @@ import { Modal } from '../modal/Modal';
 import { ButtonIcon } from '../button-icon/ButtonIcon';
 import { DebugLogsSettingsModal } from './DebugLogsSettingsModal';
 import { getDebugLogsSince, getLogBody, type DebugLogEntry } from '../../api/debug-logs';
+import { useSubscription } from '../../hooks/useSubscription';
 import { isStoppedRead } from '../../api/connection-run';
-import { getInstanceUrl, getAccessToken, getActiveConnectionId } from '../../auth/auth';
 import { filterLines } from '../../lib/apex-utils';
 import { getNowISO } from '../../lib/date-utils';
 import styles from './DebugLogsTab.module.css';
-import { getPlatform, type SubscribeResponse } from '../../platform';
 import { STREAMING_FALLBACK_POLL_MS, supportsStreaming } from '../../lib/streaming-support';
 
 const LOGGING_CHANNEL = '/systemTopic/Logging';
@@ -51,16 +50,15 @@ export function DebugLogsTab() {
     const isStreamingSupported = supportsStreaming(activeConnection);
 
     // Viewer state
-    const [watchingSince, setWatchingSince] = useState<string | null>(null);
+    // Tied to the Connection, so a switch ends watching in the same render
+    const [watch, setWatch] = useState<{ since: string; connectionId?: string } | null>(null);
+    const watchingSince = watch && watch.connectionId === activeConnection?.id ? watch.since : null;
+    const [dropReason, setDropReason] = useState<string | null>(null);
     const [logs, setLogs] = useState<DebugLogEntry[]>([]);
     const [selectedLogBody, setSelectedLogBody] = useState<string>('');
     const [filterText, setFilterText] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [openedLogIds, setOpenedLogIds] = useState<Set<string>>(new Set());
-
-    // CometD subscription state
-    const [subscriptionId, setSubscriptionId] = useState<string | null>(null);
-    const [isAutoRefreshEnabled, setIsAutoRefreshEnabled] = useState(false);
 
     // Settings modal state
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -79,12 +77,11 @@ export function DebugLogsTab() {
 
     // Clear state on connection change
     useEffect(() => {
-        setWatchingSince(null);
+        setWatch(null);
+        setDropReason(null);
         setLogs([]);
         setSelectedLogBody('');
         setFilterText('');
-        setSubscriptionId(null);
-        setIsAutoRefreshEnabled(false);
         setOpenedLogIds(new Set());
     }, [activeConnection?.id]);
 
@@ -125,30 +122,18 @@ export function DebugLogsTab() {
 
     // Handle Watch button
     const handleWatch = useCallback(() => {
-        const now = getNowISO();
-        setWatchingSince(now);
+        setWatch({ since: getNowISO(), connectionId: activeConnection?.id });
+        setDropReason(null);
         setLogs([]);
         setSelectedLogBody('');
         editorRef.current?.setValue(watchingHint(isStreamingSupported));
-    }, [isStreamingSupported]);
+    }, [activeConnection?.id, isStreamingSupported]);
 
     // Handle Stop button
-    const handleStop = useCallback(async () => {
-        // Unsubscribe from CometD if subscribed
-        if (subscriptionId) {
-            try {
-                await getPlatform().sendMessage({
-                    type: 'unsubscribe',
-                    subscriptionId,
-                });
-            } catch {
-                // Ignore errors during cleanup
-            }
-            setSubscriptionId(null);
-            setIsAutoRefreshEnabled(false);
-        }
-        setWatchingSince(null);
-    }, [subscriptionId]);
+    const handleStop = useCallback(() => {
+        setWatch(null);
+        setDropReason(null);
+    }, []);
 
     // Handle Refresh button
     const handleRefresh = useCallback(async () => {
@@ -170,7 +155,7 @@ export function DebugLogsTab() {
         } finally {
             setIsLoading(false);
         }
-    }, [watchingSince, isAuthenticated, isAutoRefreshEnabled, toast]);
+    }, [watchingSince, isAuthenticated, toast]);
 
     // Handle Clear button - empties the results table and viewer
     const handleClear = useCallback(() => {
@@ -209,48 +194,33 @@ export function DebugLogsTab() {
         [toast]
     );
 
-    // CometD subscription for auto-refresh
+    // Auto-refresh: each message on the Logging Channel means there is a new log
+    const { open, close } = useSubscription({
+        onOpen: () => {
+            if (!dropReason) {
+                return;
+            }
+
+            setDropReason(null);
+            // Picks up the logs made while live updates were stopped
+            handleRefresh();
+        },
+        onEvent: () => handleRefresh(),
+        // Keep watching: Refresh works without a stream, and the notice says it isn't live
+        onDrop: reason => {
+            setDropReason(reason);
+            toast.show('Stream error', 'error');
+        },
+    });
+
     useEffect(() => {
         if (!watchingSince || !isProxyConnected || !isAuthenticated || !isStreamingSupported) {
             return;
         }
 
-        let currentSubId: string | null = null;
-
-        const subscribe = async () => {
-            try {
-                const response = await getPlatform().sendMessage<SubscribeResponse>({
-                    type: 'subscribe',
-                    instanceUrl: getInstanceUrl(),
-                    accessToken: getAccessToken(),
-                    connectionId: getActiveConnectionId(),
-                    channel: LOGGING_CHANNEL,
-                    replayPreset: 'LATEST',
-                });
-
-                if (response.success) {
-                    currentSubId = response.subscriptionId ?? null;
-                    setSubscriptionId(response.subscriptionId ?? null);
-                    setIsAutoRefreshEnabled(true);
-                }
-            } catch {
-                // Proxy subscription failed, manual refresh still works
-            }
-        };
-
-        subscribe();
-
-        return () => {
-            if (currentSubId) {
-                getPlatform()
-                    .sendMessage({
-                        type: 'unsubscribe',
-                        subscriptionId: currentSubId,
-                    })
-                    .catch(() => {});
-            }
-        };
-    }, [watchingSince, isProxyConnected, isAuthenticated, isStreamingSupported]);
+        open({ channel: LOGGING_CHANNEL, replayPreset: 'LATEST' });
+        return close;
+    }, [watchingSince, isProxyConnected, isAuthenticated, isStreamingSupported, open, close]);
 
     // REST polling for auto-refresh when CometD isn't available (DPoP connections)
     useEffect(() => {
@@ -274,23 +244,6 @@ export function DebugLogsTab() {
         const intervalId = window.setInterval(poll, STREAMING_FALLBACK_POLL_MS);
         return () => window.clearInterval(intervalId);
     }, [watchingSince, isAuthenticated, isStreamingSupported]);
-
-    // Listen for stream events to trigger refresh
-    useEffect(() => {
-        if (!subscriptionId) return;
-
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const handler = (message: any) => {
-            if (message.type === 'streamEvent' && message.subscriptionId === subscriptionId) {
-                // New log event received, trigger refresh
-                if (watchingRef.current) {
-                    handleRefresh();
-                }
-            }
-        };
-
-        return getPlatform().onMessage(handler);
-    }, [subscriptionId, handleRefresh]);
 
     return (
         <div className={styles.debugLogsTab} data-testid="debug-logs-tab">
@@ -344,6 +297,11 @@ export function DebugLogsTab() {
                     </div>
                 </div>
                 <div className={`card-body ${styles.viewerCardBody}`}>
+                    {watchingSince && isStreamingSupported && dropReason && (
+                        <p className={styles.notice} data-testid="debug-logs-stream-notice">
+                            Live updates stopped: {dropReason}. Refresh still gets new logs.
+                        </p>
+                    )}
                     {/* Viewer Layout */}
                     <div className={styles.viewer}>
                         {/* Monaco Editor (2/3) */}

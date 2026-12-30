@@ -113,7 +113,7 @@ export async function publishPlatformEvent(
         return { success: true, id: data.id, error: null };
     }
 
-    let errorMsg = 'Publish failed';
+    let errorMsg = response.error || 'Publish failed';
     try {
         const errorData = JSON.parse(response.data ?? '{}');
         if (Array.isArray(errorData) && errorData[0]?.message) {

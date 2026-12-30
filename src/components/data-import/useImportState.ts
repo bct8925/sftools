@@ -1,6 +1,6 @@
 // Data Import state management with useReducer
 import { useReducer, useCallback } from 'react';
-import type { BulkIngestOperation, BulkIngestResults, ColumnMapping } from '../../types/salesforce';
+import type { BulkIngestOperation, ColumnMapping, DataImportOutcome } from '../../types/salesforce';
 
 // ============================================================
 // State & Actions
@@ -22,8 +22,8 @@ export interface ImportState {
     csv: ImportCsvMeta | null;
     mappings: ColumnMapping[];
     batchSize: number;
-    jobPhase: 'idle' | 'running' | 'complete' | 'failed';
-    jobResult: BulkIngestResults | null;
+    jobPhase: 'idle' | 'running' | 'finished' | 'failed';
+    jobResult: DataImportOutcome | null;
     error: string | null;
 }
 
@@ -38,7 +38,7 @@ export type ImportAction =
     | { type: 'SET_MAPPING_TARGET'; csvIndex: number; fieldApiName: string | null }
     | { type: 'SET_BATCH_SIZE'; batchSize: number }
     | { type: 'SET_JOB_PHASE'; phase: ImportState['jobPhase'] }
-    | { type: 'SET_JOB_RESULT'; result: BulkIngestResults }
+    | { type: 'SET_JOB_RESULT'; result: DataImportOutcome }
     | { type: 'SET_ERROR'; error: string }
     | { type: 'RESET' };
 
@@ -64,7 +64,7 @@ const JOB_RESET = { jobPhase: 'idle' as const, jobResult: null, error: null };
 
 // Returns job-reset fields when in a terminal phase; no-op during 'idle'/'running'
 function maybeResetJob(state: ImportState) {
-    return state.jobPhase === 'complete' || state.jobPhase === 'failed' ? JOB_RESET : {};
+    return state.jobPhase === 'finished' || state.jobPhase === 'failed' ? JOB_RESET : {};
 }
 
 function importReducer(state: ImportState, action: ImportAction): ImportState {
@@ -145,7 +145,7 @@ function importReducer(state: ImportState, action: ImportAction): ImportState {
             };
 
         case 'SET_JOB_RESULT':
-            return { ...state, jobResult: action.result, jobPhase: 'complete' };
+            return { ...state, jobResult: action.result, jobPhase: 'finished' };
 
         case 'SET_ERROR':
             return { ...state, error: action.error, jobPhase: 'failed' };
@@ -212,7 +212,7 @@ export function useImportState() {
     );
 
     const setJobResult = useCallback(
-        (result: BulkIngestResults) => dispatch({ type: 'SET_JOB_RESULT', result }),
+        (result: DataImportOutcome) => dispatch({ type: 'SET_JOB_RESULT', result }),
         []
     );
 

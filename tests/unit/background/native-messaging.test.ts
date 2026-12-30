@@ -274,7 +274,7 @@ describe('native-messaging', () => {
 
             vi.advanceTimersByTime(30000);
 
-            await expect(promise).rejects.toThrow('Request timeout');
+            await expect(promise).rejects.toThrow('The request timed out after 30 seconds');
 
             vi.useRealTimers();
         });
@@ -339,7 +339,7 @@ describe('native-messaging', () => {
 
             mockPort.simulateDisconnect();
 
-            await expect(promise).rejects.toThrow('Native host disconnected');
+            await expect(promise).rejects.toThrow('The proxy disconnected before answering');
         });
 
         it('resets connection state', async () => {

@@ -195,7 +195,7 @@ describe('fetch', () => {
             chrome.runtime.sendMessage.mockResolvedValueOnce({
                 success: false,
                 status: 0,
-                error: 'Native host disconnected',
+                error: 'Native host not connected',
             });
             chrome.runtime.sendMessage.mockResolvedValueOnce({ ok: true, data: {} });
 

@@ -2,6 +2,8 @@ name: Build & Test
 
 on:
   pull_request:
+    # A PR moved to main later needs a push or a reopen to start its checks
+    branches: [main]
     types: [opened, synchronize, ready_for_review, reopened]
 
 # A new push to a PR replaces that PR's older runs

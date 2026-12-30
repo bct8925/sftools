@@ -4,6 +4,11 @@ on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]
 
+# A new push to a PR replaces that PR's older runs
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   claude-review:
     if: github.event.pull_request.draft == false
@@ -51,9 +56,10 @@ jobs:
             "/code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}" \
             | tee "$RUNNER_TEMP/claude-review.md"
 
-      # Runs even if the review failed: every run must leave a comment, and the job fails if it can't
+      # Runs even if the review failed: every run must leave a comment, and the job fails if it can't.
+      # Cancelled runs are the exception: a newer push has replaced them
       - name: Post review summary to PR
-        if: always()
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}

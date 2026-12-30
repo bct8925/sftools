@@ -98,7 +98,7 @@ One job that Salesforce runs through its Bulk API. A **Bulk Export** is one **Bu
 _Avoid_: Import job
 
 **Job Size**:
-The most rows one **Bulk Job** may hold. The user sets it, and a file with more rows becomes several **Bulk Jobs**. Not the same as **Batch Size**.
+The most rows each **Bulk Job** in a **Data Import** may hold. The user sets it, and a file with more rows becomes several **Bulk Jobs**. Not the same as **Batch Size**.
 
 **Batch Size**:
 The number of rows in each batch inside a single **Bulk Job**. The user could set it in Salesforce's Bulk API v1. Bulk API v2, which **Data Import** uses, has no such setting, so **Job Size** does a similar task by making more jobs.

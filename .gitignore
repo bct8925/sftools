@@ -27,6 +27,7 @@ vault/.obsidian/workspace-mobile.json
 *.vsix
 
 .sf/
+.sfdx/
 
 # VS Code extension-host tests (downloaded VS Code, compiled tests)
 vscode/.vscode-test/

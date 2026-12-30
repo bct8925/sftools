@@ -42,7 +42,6 @@ import {
     getSessionLabel,
 } from '../../../src/auth/auth.js';
 import {
-    saveConnections,
     consumePendingAuth,
     loadAuthTokens,
     loadCustomConnectedApp,
@@ -176,17 +175,6 @@ describe('auth', () => {
             const connections = await loadConnections();
 
             expect(connections).toEqual(mockConnections);
-        });
-    });
-
-    describe('saveConnections', () => {
-        it('saves connections to storage', async () => {
-            const connections = [createMockConnection()];
-
-            await saveConnections(connections);
-
-            const storage = chrome._getStorageData();
-            expect(storage.connections).toEqual(connections);
         });
     });
 

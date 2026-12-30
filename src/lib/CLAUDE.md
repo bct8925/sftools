@@ -20,7 +20,7 @@ lib/
 ├── schema-utils.ts       # Object metadata helpers
 ├── rest-api-utils.ts     # REST API request building
 ├── settings-utils.ts     # Settings storage
-├── events-utils.ts       # Event subscription helpers
+├── events-utils.ts       # Channel dropdown options
 ├── history-manager.ts    # Query/Apex history & favorites
 ├── theme.ts              # Dark/light mode management
 ├── background-utils.ts   # Service worker helpers
@@ -365,7 +365,7 @@ account.Name; // TypeScript knows this exists
 | `schema-utils.ts` | Schema helpers | `formatFieldType`, `isFormulaField` |
 | `rest-api-utils.ts` | REST helpers | `buildRequestUrl`, `parseResponse` |
 | `settings-utils.ts` | Settings | `getSettings`, `updateSettings` |
-| `events-utils.ts` | Events | `parseChannel`, `formatEvent` |
+| `events-utils.ts` | Events | `buildChannelOptions` |
 | `history-manager.ts` | History | `HistoryManager` class |
 | `theme.ts` | Theming | `initTheme`, `setTheme`, `getTheme`, `getEffectiveTheme`, `onThemeChange` |
 | `background-utils.ts` | Background | `sendToBackground` |

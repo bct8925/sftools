@@ -35,6 +35,8 @@ export function createChromeMockScript(initialState?: ChromeMockInitialState): s
     const storage = ${storageJson};
     const storageListeners = [];
     const messageListeners = [];
+    const sentMessages = [];
+    let subscriptionCount = 0;
 
     window.chrome = {
         storage: {
@@ -188,6 +190,11 @@ export function createChromeMockScript(initialState?: ChromeMockInitialState): s
                         const connected = testProxyStatus !== undefined ? testProxyStatus : true;
                         return { success: true, connected, httpPort: 7443, version: '1.0.0-test' };
                     },
+                    'subscribe': () => ({
+                        success: true,
+                        subscriptionId: 'sub-' + (++subscriptionCount)
+                    }),
+                    'unsubscribe': () => ({ success: true }),
                     'connectProxy': () => ({
                         success: false,
                         error: 'Proxy not available in test mode'
@@ -199,6 +206,7 @@ export function createChromeMockScript(initialState?: ChromeMockInitialState): s
                     })
                 };
 
+                sentMessages.push(message);
                 const handler = handlers[message.type];
                 return Promise.resolve(handler ? handler() : {});
             },
@@ -243,6 +251,7 @@ export function createChromeMockScript(initialState?: ChromeMockInitialState): s
     // Expose test helpers for test code to manipulate mock state
     window.__chromeMock = {
         storage,
+        sentMessages,
 
         setStorage(data) {
             Object.assign(storage, data);
@@ -294,6 +303,8 @@ export function createChromeMockScript(initialState?: ChromeMockInitialState): s
  */
 export interface ChromeMockHelper {
     storage: Record<string, unknown>;
+    /** Every runtime.sendMessage call, oldest first */
+    sentMessages: Array<{ type: string; [key: string]: unknown }>;
     setStorage(data: Record<string, unknown>): void;
     getStorage(): Record<string, unknown>;
     clearStorage(): void;

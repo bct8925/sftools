@@ -4,6 +4,11 @@ on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]
 
+# A new push to a PR replaces that PR's older runs
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
     if: github.event.pull_request.draft == false
@@ -37,7 +42,7 @@ jobs:
         continue-on-error: true
 
       - name: Post unit test results comment
-        if: always() && steps.unit-tests.outcome != 'skipped'
+        if: ${{ !cancelled() && steps.unit-tests.outcome != 'skipped' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPO: ${{ github.repository }}
@@ -52,7 +57,7 @@ jobs:
         continue-on-error: true
 
       - name: Post frontend test results comment
-        if: always() && steps.frontend-tests.outcome != 'skipped'
+        if: ${{ !cancelled() && steps.frontend-tests.outcome != 'skipped' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPO: ${{ github.repository }}

@@ -109,8 +109,9 @@ refreshAccessToken(
 // Update stored token after refresh
 updateConnectionToken(
   connectionId: string,
-  accessToken: string
-): Promise<void>
+  accessToken: string,
+  refresh?: { refreshToken?: string; tokenType?: TokenType; usedRefreshToken?: string }
+): Promise<SalesforceConnection | null>
 
 // Clear all auth tokens
 clearAuthTokens(): Promise<void>
@@ -273,7 +274,7 @@ The service worker automatically handles 401 responses:
 
 - Token requests (`exchangeCodeForTokens`, `refreshAccessToken`) go through the proxy, or directly when the user granted Salesforce host access (`canReachTokenEndpoint`). Legacy sessions (`sessionType: 'Legacy'`) use the proxy only (`proxyOnly`). A direct request that Chrome blocks despite granted access (e.g. admin `runtime_blocked_hosts`) fails with an error pointing to the proxy or Legacy. They send a `DPoP` proof; a `use_dpop_nonce` answer is retried once with the server nonce. `token_type` from the response is stored on the connection as `tokenType`.
 - `fetch` and `proxyFetch` wrap their request function in `withDpop`: a request with `Authorization: DPoP <token>` gets a fresh proof (with `ath`), and a 401 `use_dpop_nonce` challenge is retried once. Bearer requests are untouched.
-- Refresh tokens are single-use (rotation). `refreshAccessToken` reads the newest refresh token from storage and saves the rotated tokens inside the mutex. `handle401WithRefresh` retries with the stored token when the failed request used a token a refresh already replaced (`isReplacedAccessToken`), instead of refreshing again.
+- Refresh tokens are single-use (rotation). `refreshAccessToken` reads the newest refresh token from storage and saves the rotated tokens inside the mutex. `handle401WithRefresh` retries with the stored token when the failed request used a token a refresh already replaced (`isReplacedAccessToken`), instead of refreshing again. A sign-in saved while a refresh is in flight wins: the refresh saves nothing over it and returns its tokens.
 
 ### Expired sessions that look like CORS errors
 

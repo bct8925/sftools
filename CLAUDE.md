@@ -66,6 +66,12 @@ Exports that exist solely for test access live in companion `.testing.ts` files 
 - PRs require: passing tests, type checks, lint
 - Squash commits on merge
 
+## Project Records
+
+- **Glossary:** [GLOSSARY.md](GLOSSARY.md). Use its terms in code, UI text and docs.
+- **Decisions (ADRs):** [docs/adr/](docs/adr/)
+- **Directions:** [docs/directions/](docs/directions/), what may change later
+
 ## Security
 
 - **NEVER** commit tokens, API keys, or credentials

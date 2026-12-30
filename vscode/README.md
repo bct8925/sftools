@@ -3,7 +3,7 @@
 The sftools developer tools (Query, Apex, REST API, Events, Debug Logs, Schema, Data Import, Utils) inside VS Code.
 
 - **Orgs come from the Salesforce CLI.** Every org you've authorized with `sf` is available. New panels start on the workspace's default org (`sf config set target-org`). Use **sftools: Log In to an Org** to add one (runs `sf org login web`).
-- **No CORS setup and no local proxy.** Requests go from the extension host straight to Salesforce, and streaming (Platform Events, PushTopics, CDC, debug log watching) is built in.
+- **No CORS setup and no local proxy.** Requests go from the extension host straight to Salesforce, and streaming (Platform Events, PushTopics, System Topics, debug log watching) is built in.
 - **Native editors.** Query, Apex and REST bodies open as VS Code documents beside the tool, with SOQL completions from sftools and syntax highlighting from the Salesforce extensions when you have them. Press Ctrl/Cmd+Enter (or the Run button) to run.
 
 ## Requirements

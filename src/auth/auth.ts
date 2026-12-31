@@ -45,6 +45,7 @@ export type ConnectionData = Partial<SalesforceConnection> & {
 };
 
 type AuthExpiredCallback = (connectionId: string | null, error?: string) => void;
+type ConnectionRemovedCallback = (label: string) => void;
 
 // --- Constants ---
 export const STORAGE_KEYS: StorageKeys = {
@@ -67,6 +68,7 @@ let ACTIVE_CONNECTION_ID: string | null = null;
 let ACTIVE_CONNECTION_LABEL = '';
 let CONNECTION_SWITCH = new AbortController();
 let authExpiredCallback: AuthExpiredCallback | null = null;
+let connectionRemovedCallback: ConnectionRemovedCallback | null = null;
 
 export function getAccessToken(): string {
     return ACCESS_TOKEN;
@@ -122,6 +124,14 @@ export function triggerAuthExpired(connectionId?: string, error?: string): void 
     if (authExpiredCallback) {
         authExpiredCallback(expiredConnectionId, error);
     }
+}
+
+/**
+ * Register a callback for when the active connection is removed outside this window.
+ * By then this window is already disconnected.
+ */
+export function onActiveConnectionRemoved(callback: ConnectionRemovedCallback): void {
+    connectionRemovedCallback = callback;
 }
 
 /**
@@ -457,8 +467,8 @@ getPlatform().onMessage(message => {
 // Listen for storage changes (e.g., token refresh from the host)
 getPlatform().storage.onChanged(changes => {
     // Handle multi-connection format
-    if (changes.connections?.newValue && ACTIVE_CONNECTION_ID) {
-        const updatedConnections = changes.connections.newValue as SalesforceConnection[];
+    if (changes.connections && ACTIVE_CONNECTION_ID) {
+        const updatedConnections = (changes.connections.newValue ?? []) as SalesforceConnection[];
         const activeConn = updatedConnections.find(c => c.id === ACTIVE_CONNECTION_ID);
         if (activeConn) {
             // Update in-memory tokens if active connection was refreshed
@@ -466,8 +476,9 @@ getPlatform().storage.onChanged(changes => {
             TOKEN_TYPE = activeConn.tokenType ?? 'Bearer';
             INSTANCE_URL = activeConn.instanceUrl;
         } else {
-            // Active connection was removed
-            triggerAuthExpired();
+            const removedLabel = ACTIVE_CONNECTION_LABEL;
+            setActiveConnection(null);
+            connectionRemovedCallback?.(removedLabel);
         }
     }
 

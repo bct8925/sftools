@@ -32,6 +32,7 @@ import {
     removeConnection,
     findConnectionByInstance,
     onAuthExpired,
+    onActiveConnectionRemoved,
     triggerAuthExpired,
     setPendingAuth,
     validateOAuthState,
@@ -890,17 +891,21 @@ describe('auth', () => {
             expect(getInstanceUrl()).toBe('https://updated.salesforce.com');
         });
 
-        it('triggers auth expired when active connection is removed', async () => {
-            const callback = vi.fn();
-            onAuthExpired(callback);
-            const connection = createMockConnection({ id: 'to-be-removed' });
+        it('disconnects and reports it when the active connection is removed', async () => {
+            const expired = vi.fn();
+            const removed = vi.fn(() => expect(isAuthenticated()).toBe(false));
+            onAuthExpired(expired);
+            onActiveConnectionRemoved(removed);
+            const connection = createMockConnection({ id: 'to-be-removed', label: 'Old' });
             chromeMock._setStorageData({ connections: [connection] });
             setActiveConnection(connection);
 
             // Remove connection via storage.set to trigger listeners
             await chrome.storage.local.set({ connections: [] });
 
-            expect(callback).toHaveBeenCalledWith('to-be-removed', undefined);
+            expect(removed).toHaveBeenCalledExactlyOnceWith('Old');
+            expect(expired).not.toHaveBeenCalled();
+            expect(getActiveConnectionId()).toBeNull();
         });
 
         it('ignores storage changes from non-local areas', async () => {

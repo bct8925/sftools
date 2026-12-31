@@ -5,6 +5,7 @@ import {
     useEffect,
     useCallback,
     useMemo,
+    useRef,
     type ReactNode,
 } from 'react';
 import type { SalesforceConnection } from '../types/salesforce';
@@ -67,6 +68,7 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
         null
     );
     const [isLoading, setIsLoading] = useState(true);
+    const hadConnections = useRef(false);
 
     // Refresh connections from storage and sync active connection state
     const refreshConnections = useCallback(async () => {
@@ -77,11 +79,13 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
         const activeId = getActiveConnectionId();
         let active = conns.find(c => c.id === activeId) || null;
 
-        // Auto-select the default org (sf CLI) or the most recently used connection
-        if (!active && conns.length > 0) {
+        // Only a page that had nothing to pick from gets a connection by itself. After a removal
+        // it stays disconnected, so no work reaches an org the user didn't pick.
+        if (!active && !hadConnections.current) {
             active = pickInitialConnection(conns);
             setActiveConn(active);
         }
+        hadConnections.current = conns.length > 0;
 
         setActiveConnectionState(active);
     }, []);
@@ -140,10 +144,14 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
 
     const removeConnection = useCallback(
         async (id: string) => {
+            // First, so that auth doesn't report this window's own removal
+            if (id === getActiveConnectionId()) {
+                await setActiveConnection(null);
+            }
             await removeConn(id);
             await refreshConnections();
         },
-        [refreshConnections]
+        [refreshConnections, setActiveConnection]
     );
 
     // Memoize context value to prevent unnecessary re-renders

@@ -58,6 +58,7 @@ import {
   // Auth expiration handling
   onAuthExpired,
   triggerAuthExpired,
+  onActiveConnectionRemoved,
 
   // Migration utilities
   migrateFromSingleConnection,
@@ -363,8 +364,8 @@ Auth module automatically syncs across instances via storage listeners:
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
 
-  if (changes.connections?.newValue && ACTIVE_CONNECTION_ID) {
-    const updatedConnections = changes.connections.newValue;
+  if (changes.connections && ACTIVE_CONNECTION_ID) {
+    const updatedConnections = changes.connections.newValue ?? [];
     const activeConn = updatedConnections.find(c => c.id === ACTIVE_CONNECTION_ID);
 
     if (activeConn) {
@@ -372,8 +373,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
       ACCESS_TOKEN = activeConn.accessToken;
       INSTANCE_URL = activeConn.instanceUrl;
     } else {
-      // Connection was removed - trigger auth expired
-      triggerAuthExpired();
+      // Connection was removed outside this window - disconnect, then report it
+      const removedLabel = ACTIVE_CONNECTION_LABEL;
+      setActiveConnection(null);
+      connectionRemovedCallback?.(removedLabel);
     }
   }
 });

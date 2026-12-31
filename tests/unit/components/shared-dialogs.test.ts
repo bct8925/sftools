@@ -23,8 +23,8 @@ vi.mock('../../../src/contexts/ConnectionContext', () => ({
     useConnection: () => ({ activeConnection: { id: 'conn-a' }, isAuthenticated: true }),
 }));
 vi.mock('../../../src/api/salesforce', () => ({
-    deleteAllTraceFlags: vi.fn(async () => ({ deletedCount: 1 })),
-    deleteInactiveFlowVersions: vi.fn(async () => ({ deletedCount: 1 })),
+    deleteAllTraceFlags: vi.fn(async () => ({ deletedCount: 1, failures: [] })),
+    deleteInactiveFlowVersions: vi.fn(async () => ({ deletedCount: 1, failures: [] })),
     searchFlows: vi.fn(),
     searchUsers: vi.fn(),
     getFlowVersions: vi.fn(async () => [{ Id: '301', VersionNumber: 1, Status: 'Obsolete' }]),

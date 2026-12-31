@@ -14,8 +14,10 @@
  * - SA-U-010: buildKeywordSuggestions() - Returns clause keywords
  * - SA-U-011: buildAggregateSuggestions() - Returns COUNT, SUM, etc.
  * - SA-U-012: buildDateLiteralSuggestions() - Returns TODAY, LAST_WEEK, etc. (internal function)
- * - SA-U-019: Freeze regressions - no lookup-target fan-out, describe reuse, half-typed FROM
- *   names, later-hop resolution, linear dot-chain scan on long lines
+ * - SA-U-019: Freeze regressions - no lookup-target fan-out, half-typed FROM names,
+ *   later-hop resolution, linear dot-chain scan on long lines
+ *
+ * Describe reuse and refresh are tested with the real cache in describe-cache.test.ts.
  *
  * Note: Tests focus on exported functions and observable behavior since many functions are internal.
  */
@@ -48,7 +50,7 @@ vi.mock('../../../src/components/monaco-editor/MonacoEditor', () => ({
 }));
 
 // Mock salesforce.js
-vi.mock('../../../src/api/salesforce.js', () => ({
+vi.mock('../../../src/api/describe-cache.js', () => ({
     getGlobalDescribe: vi.fn(),
     getObjectDescribe: vi.fn(),
 }));
@@ -70,7 +72,7 @@ import {
     soqlCompletionSource,
 } from '../../../src/api/soql-autocomplete.js';
 import { registerMonacoCompletionSource } from '../../../src/components/monaco-editor/completion-provider';
-import { getGlobalDescribe, getObjectDescribe } from '../../../src/api/salesforce.js';
+import { getGlobalDescribe, getObjectDescribe } from '../../../src/api/describe-cache.js';
 import { monaco } from '../../../src/components/monaco-editor/MonacoEditor';
 
 describe('soql-autocomplete', () => {
@@ -238,7 +240,7 @@ describe('soql-autocomplete', () => {
                 },
             }));
 
-            vi.doMock('../../../src/api/salesforce.js', () => ({
+            vi.doMock('../../../src/api/describe-cache.js', () => ({
                 getGlobalDescribe: vi.fn(),
                 getObjectDescribe: vi.fn(),
             }));
@@ -364,7 +366,7 @@ describe('soql-autocomplete', () => {
             }));
 
             const salesforceMock = vi.fn();
-            vi.doMock('../../../src/api/salesforce.js', () => ({
+            vi.doMock('../../../src/api/describe-cache.js', () => ({
                 getGlobalDescribe: salesforceMock.mockResolvedValue({
                     sobjects: [
                         { name: 'Account', label: 'Account', queryable: true },
@@ -408,31 +410,10 @@ describe('soql-autocomplete', () => {
             expect(labels).not.toContain('NonQueryable');
         });
 
-        it('caches global describe after first load', async () => {
-            if (!provideCompletionItems) return;
-
-            const { getGlobalDescribe } = await import('../../../src/api/salesforce.js');
-
-            const model = {
-                getValue: () => 'SELECT Id FROM ',
-                getOffsetAt: () => 16,
-                getWordUntilPosition: () => ({ startColumn: 17, endColumn: 17 }),
-            };
-            const position = { lineNumber: 1, column: 17 };
-
-            // First call
-            await provideCompletionItems(model, position);
-            expect(getGlobalDescribe).toHaveBeenCalledTimes(1);
-
-            // Second call should use cache
-            await provideCompletionItems(model, position);
-            expect(getGlobalDescribe).toHaveBeenCalledTimes(1);
-        });
-
         it('handles global describe errors gracefully', async () => {
             if (!provideCompletionItems) return;
 
-            const { getGlobalDescribe } = await import('../../../src/api/salesforce.js');
+            const { getGlobalDescribe } = await import('../../../src/api/describe-cache.js');
             getGlobalDescribe.mockRejectedValueOnce(new Error('API Error'));
 
             const model = {
@@ -457,7 +438,7 @@ describe('soql-autocomplete', () => {
         it('returns only keywords when global describe has no sobjects', async () => {
             if (!provideCompletionItems) return;
 
-            const { getGlobalDescribe } = await import('../../../src/api/salesforce.js');
+            const { getGlobalDescribe } = await import('../../../src/api/describe-cache.js');
             getGlobalDescribe.mockResolvedValueOnce({ sobjects: [] });
 
             // Clear cached global describe
@@ -484,7 +465,7 @@ describe('soql-autocomplete', () => {
         it('returns only keywords when global describe is null', async () => {
             if (!provideCompletionItems) return;
 
-            const { getGlobalDescribe } = await import('../../../src/api/salesforce.js');
+            const { getGlobalDescribe } = await import('../../../src/api/describe-cache.js');
             getGlobalDescribe.mockResolvedValueOnce(null);
 
             // Clear cached global describe
@@ -558,7 +539,7 @@ describe('soql-autocomplete', () => {
                 return Promise.resolve(null);
             });
 
-            vi.doMock('../../../src/api/salesforce.js', () => ({
+            vi.doMock('../../../src/api/describe-cache.js', () => ({
                 getGlobalDescribe: vi.fn(),
                 getObjectDescribe: getObjectDescribeMock,
             }));
@@ -631,7 +612,7 @@ describe('soql-autocomplete', () => {
                 return Promise.resolve(null);
             });
 
-            vi.doMock('../../../src/api/salesforce.js', () => ({
+            vi.doMock('../../../src/api/describe-cache.js', () => ({
                 getGlobalDescribe: vi.fn(),
                 getObjectDescribe: getObjectDescribeMock,
             }));
@@ -719,7 +700,7 @@ describe('soql-autocomplete', () => {
                 return Promise.resolve(null);
             });
 
-            vi.doMock('../../../src/api/salesforce.js', () => ({
+            vi.doMock('../../../src/api/describe-cache.js', () => ({
                 getGlobalDescribe: vi.fn(),
                 getObjectDescribe: getObjectDescribeMock,
             }));
@@ -847,7 +828,7 @@ describe('soql-autocomplete', () => {
                 return Promise.resolve(null);
             });
 
-            vi.doMock('../../../src/api/salesforce.js', () => ({
+            vi.doMock('../../../src/api/describe-cache.js', () => ({
                 getGlobalDescribe: vi.fn(),
                 getObjectDescribe: getObjectDescribeMock,
             }));
@@ -919,7 +900,7 @@ describe('soql-autocomplete', () => {
         it('handles invalid relationship chain gracefully', async () => {
             if (!provideCompletionItems) return;
 
-            const { getObjectDescribe } = await import('../../../src/api/salesforce.js');
+            const { getObjectDescribe } = await import('../../../src/api/describe-cache.js');
             getObjectDescribe.mockResolvedValueOnce(null);
 
             const model = {
@@ -938,7 +919,7 @@ describe('soql-autocomplete', () => {
             if (!provideCompletionItems) return;
 
             // First, load Account with a field that has empty referenceTo
-            const { getObjectDescribe } = await import('../../../src/api/salesforce.js');
+            const { getObjectDescribe } = await import('../../../src/api/describe-cache.js');
             getObjectDescribe.mockImplementation(objectName => {
                 if (objectName === 'Account') {
                     return Promise.resolve({
@@ -994,7 +975,7 @@ describe('soql-autocomplete', () => {
                 },
             }));
 
-            vi.doMock('../../../src/api/salesforce.js', () => ({
+            vi.doMock('../../../src/api/describe-cache.js', () => ({
                 getGlobalDescribe: vi.fn(),
                 getObjectDescribe: vi.fn().mockResolvedValue(null),
             }));
@@ -1050,46 +1031,10 @@ describe('soql-autocomplete', () => {
             expect(labels).toContain('COUNT'); // Aggregate
         });
 
-        it('handles concurrent global describe loading', async () => {
-            if (!provideCompletionItems) return;
-
-            const { getGlobalDescribe } = await import('../../../src/api/salesforce.js');
-            let resolveGlobalDescribe;
-            const globalDescribePromise = new Promise(resolve => {
-                resolveGlobalDescribe = resolve;
-            });
-            getGlobalDescribe.mockReturnValueOnce(globalDescribePromise);
-
-            const model = {
-                getValue: () => 'SELECT Id FROM ',
-                getOffsetAt: () => 16,
-                getWordUntilPosition: () => ({ startColumn: 17, endColumn: 17 }),
-            };
-            const position = { lineNumber: 1, column: 17 };
-
-            // Start two concurrent requests
-            const promise1 = provideCompletionItems(model, position);
-            const promise2 = provideCompletionItems(model, position);
-
-            // Resolve after both are waiting
-            resolveGlobalDescribe({
-                sobjects: [{ name: 'Account', label: 'Account', queryable: true }],
-            });
-
-            const [result1, result2] = await Promise.all([promise1, promise2]);
-
-            // Both should complete successfully
-            expect(result1.suggestions.length).toBeGreaterThan(0);
-            expect(result2.suggestions.length).toBeGreaterThan(0);
-
-            // getGlobalDescribe should only be called once
-            expect(getGlobalDescribe).toHaveBeenCalledTimes(1);
-        });
-
         it('handles error loading FROM object describe', async () => {
             if (!provideCompletionItems) return;
 
-            const { getObjectDescribe } = await import('../../../src/api/salesforce.js');
+            const { getObjectDescribe } = await import('../../../src/api/describe-cache.js');
             getObjectDescribe.mockRejectedValueOnce(new Error('Network error'));
 
             const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -1110,7 +1055,7 @@ describe('soql-autocomplete', () => {
 
             // Should have logged error
             expect(consoleSpy).toHaveBeenCalledWith(
-                'Failed to load object describe:',
+                'Failed to load Account describe:',
                 expect.any(Error)
             );
 
@@ -1133,7 +1078,7 @@ describe('soql-autocomplete', () => {
             const getObjectDescribe = vi.fn((name: string) =>
                 Promise.resolve(describes[name] ?? null)
             );
-            vi.doMock('../../../src/api/salesforce.js', () => ({
+            vi.doMock('../../../src/api/describe-cache.js', () => ({
                 getGlobalDescribe: vi.fn(() => Promise.resolve(globalDescribe)),
                 getObjectDescribe,
             }));
@@ -1172,24 +1117,6 @@ describe('soql-autocomplete', () => {
             expect(getObjectDescribe).toHaveBeenCalledWith('Account');
             expect(labels).toContain('Rel0');
             expect(labels).toContain('Rel49');
-        });
-
-        it('reuses describes across keystrokes in a dot chain', async () => {
-            const { complete, getObjectDescribe } = await setup({
-                Account: { name: 'Account', fields: [lookup('Owner', 'User')] },
-                User: { name: 'User', fields: [{ name: 'Username', type: 'string' }] },
-            });
-
-            for (const typed of ['SELECT Owner.', 'SELECT Owner.U', 'SELECT Owner.Us']) {
-                await complete(`${typed} FROM Account`, typed.length);
-            }
-            const labels = labelsOf(await complete('SELECT Id FROM Account WHERE Owner.'));
-
-            expect(labels).toContain('Username');
-            const callsFor = (name: string) =>
-                getObjectDescribe.mock.calls.filter(([n]) => n === name);
-            expect(callsFor('Account')).toHaveLength(1);
-            expect(callsFor('User')).toHaveLength(1);
         });
 
         it('does not describe partial FROM names the org does not have', async () => {

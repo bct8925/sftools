@@ -181,6 +181,17 @@ export interface BulkIngestJob {
     totalProcessingTime?: number;
 }
 
+export interface BulkDeleteFailure {
+    id: string;
+    message: string;
+}
+
+export interface BulkDeleteResult {
+    deletedCount: number;
+    /** Rows that Salesforce didn't confirm as deleted */
+    failures: BulkDeleteFailure[];
+}
+
 export interface BulkIngestResults {
     successCsv: string;
     failureCsv: string;

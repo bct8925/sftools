@@ -181,16 +181,6 @@ export class DebugLogsTabPage extends BasePage {
     }
 
     /**
-     * Get delete status text
-     */
-    async getDeleteStatusText(): Promise<string> {
-        const toast = this.page.locator('[role="alert"][data-type="success"]').last();
-        const isVisible = await toast.isVisible();
-        if (!isVisible) return '';
-        return (await toast.textContent()) || '';
-    }
-
-    /**
      * Wait for delete status to be visible
      */
     async waitForDeleteStatus(): Promise<void> {

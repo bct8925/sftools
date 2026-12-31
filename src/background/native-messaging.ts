@@ -149,7 +149,12 @@ export function connectNative(): Promise<InitResponse> {
                 .catch(err => {
                     console.error('Native init failed:', err);
                     disconnectNative();
-                    resolve({ success: false, error: (err as Error).message });
+                    // The handshake never reaches Salesforce, so there is nothing to check there
+                    const error =
+                        err instanceof MaybeSentError
+                            ? 'Could not connect to the local proxy. Check that it is installed.'
+                            : (err as Error).message;
+                    resolve({ success: false, error });
                 });
         } catch (err) {
             console.error('Failed to connect to native host:', err);

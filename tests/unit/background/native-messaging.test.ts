@@ -124,6 +124,20 @@ describe('native-messaging', () => {
             expect(result.error).toBe('Bad version');
         });
 
+        it('says the proxy may not be installed when it goes away before answering', async () => {
+            // Setup
+            const promise = mod.connectNative();
+
+            // Test
+            mockPort.simulateDisconnect();
+
+            // Asserts
+            expect(await promise).toEqual({
+                success: false,
+                error: 'Could not connect to the local proxy. Check that it is installed.',
+            });
+        });
+
         it('returns failure when connectNative throws', async () => {
             (chrome.runtime as Record<string, unknown>).connectNative = vi.fn(() => {
                 throw new Error('Host not found');

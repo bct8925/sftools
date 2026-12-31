@@ -133,8 +133,8 @@ export class OrgService {
             this.orgs = await this.cli.listOrgs(this.getCwd());
             this.lastError = null;
         } catch (error) {
+            // Keep the last known orgs: an empty list would tell open pages that theirs were removed
             this.lastError = error instanceof Error ? error.message : String(error);
-            this.orgs = [];
         }
         return this.orgs;
     }

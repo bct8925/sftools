@@ -10,7 +10,7 @@
 // Changes in the org: none (read-only queries). Changes on disk: the throwaway workspace's
 // .sf/config.json (target-org), created and deleted by run-tests.mjs.
 //
-// Test IDs: VS-L-001 .. VS-L-003
+// Test IDs: VS-L-001 .. VS-L-004
 
 import * as assert from 'assert';
 import * as fs from 'fs';
@@ -157,6 +157,35 @@ describe('sftools in VS Code against live orgs', function () {
 
         await setDefaultOrg(primary.username);
         assert.strictEqual(projectTargetOrg(), primary.username);
+        assert.strictEqual(await organizationId(await defaultConnection()), primary.orgId);
+    });
+
+    it('VS-L-004: a failed org list refresh keeps the orgs, and they still work', async () => {
+        // Setup
+        const settings = vscode.workspace.getConfiguration('sftools');
+        const sfPath = settings.get<string>('sfPath');
+        const before = (await connections()).map(c => c.id);
+        const refresh = () =>
+            handleRequest({ type: 'host:refreshOrgs' }, 'live') as Promise<{ success: boolean }>;
+
+        try {
+            // Test: only the failure is made up, by pointing sftools at a CLI that isn't there
+            await settings.update(
+                'sfPath',
+                '/nonexistent/sf',
+                vscode.ConfigurationTarget.Workspace
+            );
+            const failed = await refresh();
+            const after = (await connections()).map(c => c.id);
+
+            // Asserts. Counts only: the list holds every org the user is logged in to
+            assert.strictEqual(failed.success, false);
+            assert.strictEqual(after.length, before.length);
+            assert.ok([primary, second].every(org => after.includes(org.username)));
+        } finally {
+            await settings.update('sfPath', sfPath, vscode.ConfigurationTarget.Workspace);
+        }
+        assert.strictEqual((await refresh()).success, true);
         assert.strictEqual(await organizationId(await defaultConnection()), primary.orgId);
     });
 });

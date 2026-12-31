@@ -10,10 +10,19 @@ export interface OrgAccess {
     instanceUrl: string;
 }
 
-async function callApi<T>(org: OrgAccess, method: string, path: string): Promise<T> {
+async function callApi<T>(
+    org: OrgAccess,
+    method: string,
+    path: string,
+    body?: unknown
+): Promise<T> {
     const response = await fetch(`${org.instanceUrl}${API}${path}`, {
         method,
-        headers: { Authorization: `Bearer ${org.accessToken}` },
+        headers: {
+            Authorization: `Bearer ${org.accessToken}`,
+            'Content-Type': 'application/json',
+        },
+        body: body ? JSON.stringify(body) : undefined,
     });
     const text = await response.text();
     if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${text}`);
@@ -74,6 +83,83 @@ export async function deleteNewDebugRecords(org: OrgAccess, before: DebugRecords
             await callApi(org, 'DELETE', `/tooling/sobjects/${name}/${id}`);
         }
     }
+}
+
+async function createToolingRecord(
+    org: OrgAccess,
+    type: string,
+    fields: Record<string, unknown>
+): Promise<string> {
+    return (await callApi<{ id: string }>(org, 'POST', `/tooling/sobjects/${type}`, fields)).id;
+}
+
+export async function deleteToolingRecord(org: OrgAccess, type: string, id: string): Promise<void> {
+    await callApi(org, 'DELETE', `/tooling/sobjects/${type}/${id}`);
+}
+
+export function getFlowVersionIds(org: OrgAccess, flowName: string): Promise<string[]> {
+    const soql = `SELECT Id FROM Flow WHERE Definition.DeveloperName = '${flowName}' ORDER BY VersionNumber`;
+    return queryIds(org, soql, '/tooling');
+}
+
+/** Create a flow with two draft versions. Returns their IDs, version 1 first. */
+export async function createDraftFlow(org: OrgAccess, flowName: string): Promise<string[]> {
+    // One after the other: version 2 needs version 1
+    for (const [version, fullName] of [
+        [1, flowName],
+        [2, `${flowName}-2`],
+    ]) {
+        await createToolingRecord(org, 'Flow', {
+            FullName: fullName,
+            Metadata: {
+                label: flowName.replaceAll('_', ' '),
+                processType: 'AutoLaunchedFlow',
+                status: 'Draft',
+                start: { locationX: 0, locationY: 0, connector: { targetReference: 'Set_Text' } },
+                variables: [{ name: 'text', dataType: 'String', isCollection: false }],
+                assignments: [
+                    {
+                        name: 'Set_Text',
+                        label: 'Set Text',
+                        locationX: 0,
+                        locationY: 100,
+                        assignmentItems: [
+                            {
+                                assignToReference: 'text',
+                                operator: 'Assign',
+                                value: { stringValue: String(version) },
+                            },
+                        ],
+                    },
+                ],
+            },
+        });
+    }
+    return getFlowVersionIds(org, flowName);
+}
+
+/**
+ * Create a debug level and two trace flags for the current user. They start hours from now, so
+ * they never overlap a flag in use.
+ */
+export async function createFutureTraceFlags(org: OrgAccess, levelName: string): Promise<string[]> {
+    const userId = (await callApi<{ id: string }>(org, 'GET', '/chatter/users/me')).id;
+    const levelId = await createToolingRecord(org, 'DebugLevel', {
+        DeveloperName: levelName,
+        MasterLabel: levelName,
+    });
+    const getTime = (hours: number) => new Date(Date.now() + hours * 3600_000).toISOString();
+    return Promise.all(
+        [5, 7].map(hours =>
+            createToolingRecord(org, 'TraceFlag', {
+                TracedEntityId: userId,
+                DebugLevelId: levelId,
+                LogType: 'USER_DEBUG',
+                StartDate: getTime(hours),
+                ExpirationDate: getTime(hours + 1),
+            })
+        )
+    );
 }
 
 /**

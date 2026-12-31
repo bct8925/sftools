@@ -582,6 +582,11 @@ includes `specs/`, so `npm run test:extension` stays offline). `setup.ts` then:
 | X-L-017 | A write of over 30 seconds finishes through the proxy and is sent once | 1 Account, deleted in `afterEach` |
 | X-L-018 | Turning the proxy off ends a running request at once, never sent again | 1 Account, deleted in `afterEach` |
 | X-L-019 | Events and Debug Logs report a killed proxy and stream again after a reconnect | Debug setup and logs, deleted in `afterEach` |
+| X-L-020 | Record Viewer save of a record deleted meanwhile shows Salesforce's error and keeps the edit | 1 Account, deleted by the test |
+| X-L-021 | Same for a save in the Query tab | 1 Account, deleted by the test |
+| X-L-022 | Query delete of a record that is already gone counts as deleted | 1 Account, deleted by the test |
+| X-L-023 | An unknown object shows Salesforce's error, which isn't cached as its describe | none |
+| X-L-024 | Flow cleanup and "Delete all trace flags" give the real count and name the refused row. The trace flag list is cut down to the test's own flags | 1 draft flow, 1 debug level and 2 trace flags, deleted in `afterEach` |
 | X-L-030 | A field added in the org is suggested in Query after a refresh in Schema (the added field is faked with a route) | none |
 | X-L-031 | A refresh in one window reaches Query suggestions in another (same faked field) | none |
 | X-L-032 | Each org keeps its own Query suggestions across a refresh and org switches (same faked field) | none |

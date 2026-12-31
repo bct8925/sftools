@@ -13,6 +13,7 @@ background/
 ├── background.ts       # Main message router and handlers
 ├── auth.ts            # OAuth token exchange and refresh (PKCE verifier, rotation)
 ├── dpop.ts            # DPoP proofs (RFC 9449), per-install ES256 key in IndexedDB
+├── proxy-route.ts     # Proxy first, and when a request may go directly instead
 ├── native-messaging.ts # Chrome Native Messaging to proxy
 └── debug.ts           # Debug logging utilities
 ```
@@ -88,12 +89,14 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
 #### Request Routing
 
-The `fetch` handler is the one place a request's route is chosen. It first waits for the auto-connect, up to one shared limit of 2 seconds from the service worker's start. Each send then goes through `sendThroughProxy`, and directly only when:
+The `fetch` handler first waits for the auto-connect, up to one shared limit of 2 seconds from the service worker's start. Each send then goes through `sendThroughProxy` (`proxy-route.ts`), and directly only when:
 
 - the proxy is not connected, or never got the request (anything but a `MaybeSentError`)
 - the proxy never connected to Salesforce (`notSent`). The proxy stays connected, and is skipped for that origin for 30 seconds
 
 Any other failure may have reached Salesforce (`maybeSent`), so nothing sends it again. The CORS probe applies only to the direct route.
+
+Token requests use the same `sendThroughProxy`, in `sendTokenRequest` (`auth.ts`), but may go directly only for a DPoP or Bearer session with site access. Legacy sessions, and sessions without site access, use the proxy or fail. Site access is checked first because a direct request without it can still reach Salesforce and use up the single-use code or refresh token, while CORS hides the answer.
 
 ### auth.ts - OAuth Token Management
 
@@ -126,7 +129,7 @@ clearAuthTokens(): Promise<void>
 
 **Key Features:**
 - Mutex pattern to prevent concurrent refresh attempts per connection
-- Routes through proxy to bypass CORS
+- Goes through the proxy, or directly with site access when the proxy never sent the request
 - Handles both exchange and refresh flows
 
 ### native-messaging.ts - Proxy Communication

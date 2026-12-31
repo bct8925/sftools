@@ -69,7 +69,7 @@ interface ProxyRequest {
     tenantId?: string;
 }
 
-interface ProxyResponse {
+export interface ProxyResponse {
     success: boolean;
     data?: string;
     error?: string;

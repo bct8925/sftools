@@ -177,11 +177,14 @@ initTheme();
 
 const root = createRoot(document.getElementById('root')!);
 root.render(
-  <AppProviders>
+  <AppProviders fixedConnectionId={connectionId}>
+    <AuthExpirationHandler />
     <RecordPage />
   </AppProviders>
 );
 ```
+
+`fixedConnectionId` ties the page to the connection its record came from. The provider then uses that connection or none, so a save can't reach another org.
 
 ## Error Handlers
 

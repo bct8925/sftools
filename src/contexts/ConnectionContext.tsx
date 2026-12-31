@@ -60,9 +60,14 @@ function confirmLeavingUnsavedChanges(tools: string[]): Promise<boolean> {
 
 interface ConnectionProviderProps {
     children: ReactNode;
+    /**
+     * For a page that belongs to one connection: use this one or none, never another.
+     * Null when the page should have one but wasn't told which.
+     */
+    fixedConnectionId?: string | null;
 }
 
-export function ConnectionProvider({ children }: ConnectionProviderProps) {
+export function ConnectionProvider({ children, fixedConnectionId }: ConnectionProviderProps) {
     const [connections, setConnections] = useState<SalesforceConnection[]>([]);
     const [activeConnection, setActiveConnectionState] = useState<SalesforceConnection | null>(
         null
@@ -77,18 +82,22 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
 
         // Sync active connection with current module state
         const activeId = getActiveConnectionId();
-        let active = conns.find(c => c.id === activeId) || null;
+        const wantedId = fixedConnectionId === undefined ? activeId : fixedConnectionId;
+        let active = conns.find(c => c.id === wantedId) || null;
 
         // Only a page that had nothing to pick from gets a connection by itself. After a removal
         // it stays disconnected, so no work reaches an org the user didn't pick.
-        if (!active && !hadConnections.current) {
+        if (!active && !hadConnections.current && fixedConnectionId === undefined) {
             active = pickInitialConnection(conns);
+        }
+        // Losing it is left to auth.ts, which also reports the removal
+        if (active && active.id !== activeId) {
             setActiveConn(active);
         }
         hadConnections.current = conns.length > 0;
 
         setActiveConnectionState(active);
-    }, []);
+    }, [fixedConnectionId]);
 
     // Initial load
     useEffect(() => {

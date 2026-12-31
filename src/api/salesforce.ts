@@ -2,8 +2,6 @@
 // All Salesforce API operations for the application
 
 import type {
-    DescribeGlobalResult,
-    ObjectDescribeResult,
     SObject,
     QueryResult,
     ApexExecutionResult,
@@ -14,11 +12,10 @@ import type {
     FlowVersion,
     BulkDeleteResult,
 } from '../types/salesforce';
-import { getActiveConnectionId } from '../auth/auth';
-import { storage } from '../platform';
 import { API_VERSION } from './constants';
 import { bulkDeleteTooling } from './bulk-delete';
 import { ConnectionRun } from './connection-run';
+import { forgetObjectDescribe, getObjectDescribe } from './describe-cache';
 import { salesforceRequest } from './salesforce-request';
 import { ensureTraceFlag, getLatestAnonymousLog } from './debug-logs';
 
@@ -39,92 +36,15 @@ function escapeSoql(str: string): string {
 }
 
 // ============================================================
-// Describe Cache
+// Describes (Re-exports)
 // ============================================================
 
-const DESCRIBE_CACHE_PREFIX = 'describeCache_';
-
-interface DescribeCache {
-    global: DescribeGlobalResult | null;
-    objects: Record<string, ObjectDescribeResult>;
-}
-
-/**
- * Get the storage key for a connection's describe cache
- */
-function getDescribeCacheKey(connectionId: string): string {
-    return `${DESCRIBE_CACHE_PREFIX}${connectionId}`;
-}
-
-/**
- * Get the describe cache for a connection
- */
-async function getDescribeCache(connectionId: string | null): Promise<DescribeCache> {
-    if (!connectionId) return { global: null, objects: {} };
-
-    const key = getDescribeCacheKey(connectionId);
-    const data = await storage.get([key]);
-    return (data[key] as DescribeCache) || { global: null, objects: {} };
-}
-
-/**
- * Save describe data to cache for the connection it was fetched from
- */
-async function setDescribeCache(
-    connectionId: string | null,
-    type: string,
-    data: DescribeGlobalResult | ObjectDescribeResult
-): Promise<void> {
-    if (!connectionId) return;
-
-    const key = getDescribeCacheKey(connectionId);
-    const stored = await storage.get([key]);
-    const cache: DescribeCache = (stored[key] as DescribeCache) || { global: null, objects: {} };
-
-    if (type === 'global') {
-        cache.global = data as DescribeGlobalResult;
-    } else {
-        cache.objects[type] = data as ObjectDescribeResult;
-    }
-
-    await storage.set({ [key]: cache });
-}
-
-/**
- * Clear describe cache for the current connection
- */
-export async function clearDescribeCache(): Promise<void> {
-    const connectionId = getActiveConnectionId();
-    if (!connectionId) return;
-
-    await storage.remove(getDescribeCacheKey(connectionId));
-}
-
-/**
- * Migrate describe cache from old single-key format to per-connection keys
- * Should be called once during app initialization
- */
-export async function migrateDescribeCache(): Promise<boolean> {
-    const OLD_KEY = 'describeCache';
-    const data = await storage.get([OLD_KEY]);
-    const oldCache = data[OLD_KEY];
-
-    if (!oldCache || typeof oldCache !== 'object') return false;
-
-    // Migrate each connection to its own key
-    const updates: Record<string, DescribeCache> = {};
-    for (const [connectionId, cacheData] of Object.entries(oldCache)) {
-        updates[getDescribeCacheKey(connectionId)] = cacheData as DescribeCache;
-    }
-
-    // Write new keys and remove old
-    if (Object.keys(updates).length > 0) {
-        await storage.set(updates);
-    }
-    await storage.remove(OLD_KEY);
-
-    return true;
-}
+export {
+    getGlobalDescribe,
+    getObjectDescribe,
+    clearDescribeCache,
+    migrateDescribeCache,
+} from './describe-cache';
 
 // ============================================================
 // User & Session
@@ -272,73 +192,6 @@ export async function fetchQueryMore(nextRecordsUrl: string): Promise<QueryMoreR
 // ============================================================
 // SObject Operations
 // ============================================================
-
-/**
- * Get global describe metadata (all objects)
- * Uses cache if available, otherwise fetches and caches
- */
-export async function getGlobalDescribe(
-    bypassCache = false,
-    run = new ConnectionRun()
-): Promise<DescribeGlobalResult> {
-    if (!bypassCache) {
-        const cache = await getDescribeCache(run.connectionId);
-        run.assertActive();
-        if (cache.global) {
-            return cache.global;
-        }
-    }
-
-    const response = await salesforceRequest<DescribeGlobalResult>(
-        `/services/data/v${API_VERSION}/sobjects`,
-        { run }
-    );
-    const data = response.json;
-
-    if (!data) {
-        throw new Error('No global describe data returned from API');
-    }
-
-    // Cache the result
-    await setDescribeCache(run.connectionId, 'global', data);
-    run.assertActive();
-
-    return data;
-}
-
-/**
- * Get object describe metadata (field definitions, etc.)
- * Uses cache if available, otherwise fetches and caches
- */
-export async function getObjectDescribe(
-    objectType: string,
-    bypassCache = false,
-    run = new ConnectionRun()
-): Promise<ObjectDescribeResult> {
-    if (!bypassCache) {
-        const cache = await getDescribeCache(run.connectionId);
-        run.assertActive();
-        if (cache.objects[objectType]) {
-            return cache.objects[objectType];
-        }
-    }
-
-    const response = await salesforceRequest<ObjectDescribeResult>(
-        `/services/data/v${API_VERSION}/sobjects/${objectType}/describe`,
-        { run }
-    );
-    const data = response.json;
-
-    if (!data) {
-        throw new Error(`No describe data returned for ${objectType}`);
-    }
-
-    // Cache the result
-    await setDescribeCache(run.connectionId, objectType, data);
-    run.assertActive();
-
-    return data;
-}
 
 export interface RecordWithRelationships {
     record: SObject;
@@ -635,6 +488,7 @@ export async function getFormulaFieldMetadata(
  * Update formula field via Tooling API
  */
 export async function updateFormulaField(
+    objectType: string,
     fieldId: string,
     formula: string,
     existingMetadata: CustomField['Metadata']
@@ -645,13 +499,20 @@ export async function updateFormulaField(
         formula,
     };
 
-    await salesforceRequest(
-        `/services/data/v${API_VERSION}/tooling/sobjects/CustomField/${fieldId}`,
-        {
-            method: 'PATCH',
-            body: JSON.stringify({
-                Metadata: updatedMetadata,
-            }),
-        }
-    );
+    const run = new ConnectionRun();
+    try {
+        await salesforceRequest(
+            `/services/data/v${API_VERSION}/tooling/sobjects/CustomField/${fieldId}`,
+            {
+                run,
+                method: 'PATCH',
+                body: JSON.stringify({
+                    Metadata: updatedMetadata,
+                }),
+            }
+        );
+    } finally {
+        // Also after an error: Salesforce may have saved the formula before the org switch or timeout
+        await forgetObjectDescribe(objectType, run.connectionId);
+    }
 }

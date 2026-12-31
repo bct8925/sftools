@@ -78,7 +78,7 @@ describe('requests Salesforce refused', () => {
         });
 
         it('FR-U-002: updateFormulaField rejects', async () => {
-            await expect(updateFormulaField('00Nabc', '1 + 1', {})).rejects.toThrow(
+            await expect(updateFormulaField('Account', '00Nabc', '1 + 1', {})).rejects.toThrow(
                 'The requested resource is gone'
             );
         });

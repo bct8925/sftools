@@ -1120,7 +1120,10 @@ describe('salesforce', () => {
         it('SF-U-022: patches field with new formula', async () => {
             salesforceRequest.mockResolvedValue({ json: {} });
 
-            await updateFormulaField('00N789', 'NEW_FORMULA()', { type: 'Text', length: 100 });
+            await updateFormulaField('Account', '00N789', 'NEW_FORMULA()', {
+                type: 'Text',
+                length: 100,
+            });
 
             expect(salesforceRequest).toHaveBeenCalledWith(
                 expect.stringContaining('/tooling/sobjects/CustomField/00N789'),
@@ -1135,7 +1138,7 @@ describe('salesforce', () => {
             salesforceRequest.mockResolvedValue({ json: {} });
 
             const existingMetadata = { type: 'Number', scale: 2, precision: 18 };
-            await updateFormulaField('00Nabc', 'Amount * 1.1', existingMetadata);
+            await updateFormulaField('Account', '00Nabc', 'Amount * 1.1', existingMetadata);
 
             const callBody = JSON.parse(salesforceRequest.mock.calls[0][1].body);
             expect(callBody.Metadata).toEqual({

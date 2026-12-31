@@ -254,6 +254,10 @@ const more = await fetchQueryMore(result.nextRecordsUrl);
 
 #### Describe Operations (with caching)
 
+`describe-cache.ts` owns describes for each connection, and `salesforce.ts` re-exports it. Ask it for an
+object each time you need one, and don't keep a copy: it answers repeat calls from memory, shares a
+request that is already running, and sees refreshes from other tools and windows. Object names ignore case.
+
 ```typescript
 // Get global describe (all objects)
 const global = await getGlobalDescribe();
@@ -268,6 +272,9 @@ const describe = await getObjectDescribe('Account');
 
 // Clear describe cache for current connection
 await clearDescribeCache();
+
+// After code changes an object's fields (updateFormulaField does this itself)
+await forgetObjectDescribe('Account', run.connectionId); // from './describe-cache'
 ```
 
 #### Record Operations
@@ -747,6 +754,7 @@ try {
 |------|---------|-------------|
 | `salesforce-request.ts` | Authenticated REST wrapper | `salesforceRequest` |
 | `salesforce.ts` | High-level API operations | `executeQueryWithColumns`, `getObjectDescribe`, `executeAnonymousApex`, `updateRecord` |
+| `describe-cache.ts` | Object and global describes, cached per connection | `getObjectDescribe`, `getGlobalDescribe`, `forgetObjectDescribe`, `clearDescribeCache` |
 | `fetch.ts` | Requests to Salesforce | `smartFetch` |
 | `bulk-query.ts` | Bulk API v2 query export | `createBulkQueryJob`, `executeBulkQueryExport` |
 | `debug-logs.ts` | Trace flags & debug logs | `ensureTraceFlag`, `getDebugLogStats`, `deleteDebugLogs`, `getDebugLogsSince`, `getLogBody` |

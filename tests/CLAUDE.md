@@ -582,8 +582,13 @@ includes `specs/`, so `npm run test:extension` stays offline). `setup.ts` then:
 | X-L-017 | A write of over 30 seconds finishes through the proxy and is sent once | 1 Account, deleted in `afterEach` |
 | X-L-018 | Turning the proxy off ends a running request at once, never sent again | 1 Account, deleted in `afterEach` |
 | X-L-019 | Events and Debug Logs report a killed proxy and stream again after a reconnect | Debug setup and logs, deleted in `afterEach` |
+| X-L-040 | Proxy can't reach Salesforce: a DPoP sign-in code goes directly (fake code, so Salesforce refuses it) | none |
+| X-L-041 | Same for a Bearer sign-in code | none |
+| X-L-042 | Same for a Bearer renewal (fake refresh token) | none |
+| X-L-043 | Same setup: a Legacy sign-in and renewal are never sent directly | none |
+| X-L-044 | A Legacy sign-in waits for a proxy that is still starting, then uses the code flow (stops before Salesforce) | none |
 
-The proxy tests (X-L-006..010, X-L-017..019) need `npm --prefix sftools-proxy ci`. They install the native host only in
+The proxy tests (X-L-006..010, X-L-017..019, X-L-040..044) need `npm --prefix sftools-proxy ci`. They install the native host only in
 the test's temporary browser profile (`live/native-host.ts`), so your own proxy install isn't touched.
 "Through the proxy" is checked by the browser itself sending no request to Salesforce.
 

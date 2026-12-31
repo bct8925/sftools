@@ -145,6 +145,22 @@ export async function patchMockConnection(
 }
 
 /**
+ * Replace the saved connections and notify the page, as a change in another window does.
+ * Call after navigating, since the Chrome mock re-seeds storage on each page load.
+ */
+export async function setMockConnections(connections: SalesforceConnection[]): Promise<void> {
+    const { page } = getTestContext();
+    await page.evaluate(newConnections => {
+        const mock = window.__chromeMock!;
+        const oldConnections = mock.getStorage().connections;
+        mock.setStorage({ connections: newConnections });
+        mock.triggerStorageChange({
+            connections: { oldValue: oldConnections, newValue: newConnections },
+        });
+    }, connections);
+}
+
+/**
  * Wait helper for tests
  */
 export async function wait(ms: number): Promise<void> {

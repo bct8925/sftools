@@ -16,6 +16,7 @@ import { SettingsTabPage } from '../browser/pages/settings-tab.page';
 import { DataImportTabPage } from '../browser/pages/data-import-tab.page';
 import { DebugLogsTabPage } from '../browser/pages/debug-logs-tab.page';
 import { EventsTabPage } from '../browser/pages/events-tab.page';
+import { SchemaPage } from '../browser/pages/schema.page';
 
 /**
  * Page objects shared with the frontend suite. Not imported from
@@ -31,6 +32,7 @@ export function createPageObjects(page: Page) {
         dataImportTab: new DataImportTabPage(page),
         debugLogsTab: new DebugLogsTabPage(page),
         eventsTab: new EventsTabPage(page),
+        schemaPage: new SchemaPage(page),
     };
 }
 

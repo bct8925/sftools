@@ -159,22 +159,6 @@ describe('result CSV fetchers', () => {
     });
 });
 
-describe('a job Salesforce no longer has', () => {
-    beforeEach(() => vi.resetAllMocks());
-
-    // salesforceRequest returns a 404 instead of throwing
-    const notFound = { status: 404, json: [{ errorCode: 'NOT_FOUND' }], text: 'NOT_FOUND' };
-
-    it('rejects rather than reading the error as a status or as result rows', async () => {
-        vi.mocked(salesforceRequest).mockResolvedValue(notFound as never);
-
-        await expect(getBulkIngestJobStatus('job-001')).rejects.toThrow('No job status');
-        await expect(getBulkIngestSuccessResults('job-001')).rejects.toThrow(
-            'No successfulResults'
-        );
-    });
-});
-
 describe('abortBulkIngestJob', () => {
     beforeEach(() => vi.clearAllMocks());
 

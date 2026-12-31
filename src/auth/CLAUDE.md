@@ -58,6 +58,11 @@ import {
   // Auth expiration handling
   onAuthExpired,
   triggerAuthExpired,
+  onActiveConnectionRemoved,
+
+  // For React, which reads the active connection from here and keeps no copy
+  getActiveConnection,
+  subscribeToActiveConnection,
 
   // Migration utilities
   migrateFromSingleConnection,
@@ -78,7 +83,7 @@ Each sftools instance maintains isolated auth state in memory for fast synchrono
 // Module-level variables (cached)
 let ACCESS_TOKEN = '';
 let INSTANCE_URL = '';
-let ACTIVE_CONNECTION_ID: string | null = null;
+let ACTIVE_CONNECTION: SalesforceConnection | null = null;
 
 // Synchronous access (no async calls needed)
 const token = getAccessToken();      // Returns cached token
@@ -125,7 +130,7 @@ const connections = await loadConnections();
 
 // Set active connection (updates module state)
 setActiveConnection(connection);
-// Updates ACCESS_TOKEN, INSTANCE_URL, ACTIVE_CONNECTION_ID
+// Updates ACCESS_TOKEN, INSTANCE_URL, ACTIVE_CONNECTION
 
 // Add new connection
 const newConnection = await addConnection({
@@ -363,17 +368,15 @@ Auth module automatically syncs across instances via storage listeners:
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
 
-  if (changes.connections?.newValue && ACTIVE_CONNECTION_ID) {
-    const updatedConnections = changes.connections.newValue;
-    const activeConn = updatedConnections.find(c => c.id === ACTIVE_CONNECTION_ID);
+  if (changes.connections && ACTIVE_CONNECTION) {
+    const updatedConnections = changes.connections.newValue ?? [];
+    const { id, label } = ACTIVE_CONNECTION;
+    const savedConnection = updatedConnections.find(c => c.id === id) ?? null;
 
-    if (activeConn) {
-      // Token was refreshed - update module state
-      ACCESS_TOKEN = activeConn.accessToken;
-      INSTANCE_URL = activeConn.instanceUrl;
-    } else {
-      // Connection was removed - trigger auth expired
-      triggerAuthExpired();
+    // Takes over a refreshed token, or disconnects when the connection was removed
+    setActiveConnection(savedConnection);
+    if (!savedConnection) {
+      connectionRemovedCallback?.(label);
     }
   }
 });

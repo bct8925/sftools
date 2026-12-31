@@ -244,7 +244,7 @@ describe('Query results across a change of Active Connection', () => {
         await settle();
 
         expect(confirmSpy).not.toHaveBeenCalled();
-        expect(activeLabel()).toBe('Sandbox');
+        expect(activeLabel()).toBe('Pick a connection');
         expect(button('query-save-btn').disabled).toBe(true);
         expect(button('query-delete-btn').disabled).toBe(true);
     });

@@ -10,6 +10,7 @@ import {
     deleteAllTraceFlags,
 } from '../../api/salesforce';
 import { ConnectionRun, ConnectionSwitchedError, isStoppedRead } from '../../api/connection-run';
+import { buildBulkDeleteReport } from '../../lib/bulk-delete-report';
 import { getPlatform } from '../../platform';
 import type { SObject } from '../../types/salesforce';
 import { SearchBox, type SearchBoxRenderData } from '../utils-tools/SearchBox';
@@ -126,8 +127,9 @@ export function DebugLogsSettingsModal({ onClose }: DebugLogsSettingsModalProps)
 
         try {
             const result = await deleteAllTraceFlags();
-            const count = result.deletedCount;
-            toast.update(id, `Deleted ${count} trace flag${count !== 1 ? 's' : ''}`, 'success');
+            const report = buildBulkDeleteReport(result, 'trace flag');
+            toast.update(id, report.summary, report.type);
+            if (report.failureDetails) getPlatform().alert(report.failureDetails);
         } catch (error) {
             reportError(id, error as Error);
         } finally {
@@ -173,12 +175,11 @@ export function DebugLogsSettingsModal({ onClose }: DebugLogsSettingsModalProps)
             toast.update(id, 'Deleting logs...', 'loading');
 
             const result = await deleteDebugLogs(stats.logIds, run);
-            const count = result.deletedCount;
-            toast.update(
-                id,
-                `Deleted ${count} log${count !== 1 ? 's' : ''} (${sizeStr})`,
-                'success'
-            );
+            const report = buildBulkDeleteReport(result, 'log');
+            // The size is of all the logs, so it only fits when all were deleted
+            const size = report.type === 'success' ? ` (${sizeStr})` : '';
+            toast.update(id, `${report.summary}${size}`, report.type);
+            if (report.failureDetails) getPlatform().alert(report.failureDetails);
         } catch (error) {
             reportError(id, error as Error);
         } finally {

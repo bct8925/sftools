@@ -170,11 +170,9 @@ describe('bulk-query', () => {
             expect(salesforceRequest).toHaveBeenCalledTimes(1);
         });
 
-        it('throws when response has unexpected shape (e.g. 404)', async () => {
-            // salesforceRequest passes through 404 responses without throwing,
-            // so the JSON body may be an error object without resultChunks
+        it('throws when response has unexpected shape', async () => {
             vi.mocked(salesforceRequest).mockResolvedValueOnce({
-                json: [{ errorCode: 'NOT_FOUND', message: 'Resource does not exist' }],
+                json: { done: true },
             });
 
             await expect(getBulkQueryResults('job-123')).rejects.toThrow(

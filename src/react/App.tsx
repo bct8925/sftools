@@ -3,6 +3,7 @@ import { AppProviders } from './AppProviders';
 import { HomeScreen } from './HomeScreen';
 import { ConnectionSelector } from './ConnectionSelector';
 import { AuthExpirationHandler } from './AuthExpirationHandler';
+import { ConnectionRemovedHandler } from './ConnectionRemovedHandler';
 import { CorsErrorHandler } from './CorsErrorHandler';
 import { SfIcon } from '../components/sf-icon/SfIcon';
 import { type TabId, type FeatureId } from './TabNavigation';
@@ -129,6 +130,7 @@ function AppContent() {
         >
             {/* Modal handlers */}
             <AuthExpirationHandler />
+            <ConnectionRemovedHandler />
             <CorsErrorHandler />
 
             {/* Navigation Header */}

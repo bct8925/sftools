@@ -82,6 +82,12 @@ describe('createVsCodePlatform', () => {
         await expect(answer).resolves.toBe(true);
     });
 
+    it('shows messages through the host', () => {
+        const { platform, posted } = setup();
+        platform.alert('Save failed');
+        expect(posted[0].message).toEqual({ type: 'host:alert', message: 'Save failed' });
+    });
+
     it('opens tools and records through the host', () => {
         const { platform, posted } = setup();
         platform.openFeature('apex');

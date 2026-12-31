@@ -10,7 +10,7 @@ import { executeAnonymousApex } from '../../api/salesforce';
 import { formatOutput } from '../../lib/apex-utils';
 import type { ApexExecutionResult } from '../../types/salesforce';
 import styles from './ApexTab.module.css';
-import { storage } from '../../platform';
+import { getPlatform, storage } from '../../platform';
 
 const DEFAULT_CODE = `// Enter your Apex code here
 System.debug('Hello from Anonymous Apex!');
@@ -135,7 +135,7 @@ export function ApexTab() {
         }
 
         if (!isAuthenticated) {
-            alert('Not authenticated. Please authorize via the connection selector.');
+            getPlatform().alert('Not authenticated. Please authorize via the connection selector.');
             return;
         }
 

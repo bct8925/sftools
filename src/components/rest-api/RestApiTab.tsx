@@ -9,7 +9,7 @@ import type { RestApiResponse } from '../../types/salesforce';
 import { CollapseChevron } from '../collapse-chevron/CollapseChevron';
 import { useToast } from '../../contexts/ToastContext';
 import styles from './RestApiTab.module.css';
-import { storage } from '../../platform';
+import { getPlatform, storage } from '../../platform';
 
 type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
@@ -91,12 +91,12 @@ export function RestApiTab() {
         const urlValue = url.trim();
 
         if (!urlValue) {
-            alert('Please enter an API URL.');
+            getPlatform().alert('Please enter an API URL.');
             return;
         }
 
         if (!isAuthenticated) {
-            alert('Not authenticated. Please authorize via the connection selector.');
+            getPlatform().alert('Not authenticated. Please authorize via the connection selector.');
             return;
         }
 
@@ -108,7 +108,7 @@ export function RestApiTab() {
                 JSON.parse(bodyValue);
                 body = bodyValue;
             } catch {
-                alert('Invalid JSON in Request Body.');
+                getPlatform().alert('Invalid JSON in Request Body.');
                 toast.show('Invalid JSON', 'error');
                 return;
             }

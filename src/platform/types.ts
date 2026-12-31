@@ -54,6 +54,8 @@ export interface Platform {
     openRecord(params: RecordLaunchParams): void;
     /** Save text content to a file chosen by the user (download in Chrome). */
     saveFile(filename: string, content: string, mimeType: string): Promise<void>;
+    /** Show a message the user must dismiss. Like confirm, replaces a dialog VS Code never shows. */
+    alert(message: string): void;
     /** Ask the user a yes/no question. Use this, not window.confirm: a VS Code webview never shows that. */
     confirm(message: string): Promise<boolean>;
     /** Parameters this page was launched with (feature, record, ...). */

@@ -1,6 +1,7 @@
 // Routes webview requests to the host services. No vscode imports (unit tested).
 
 import {
+    ALERT,
     CONFIRM,
     EDITOR_COMPLETE,
     EDITOR_GRAMMAR,
@@ -36,6 +37,8 @@ export interface HostUi {
     openFeature(featureId: string): void;
     openRecord(params: { objectType: string; recordId: string; connectionId: string }): void;
     saveFile(filename: string, content: string, mimeType: string): Promise<void>;
+    /** Show a message the user must dismiss */
+    alert(message: string): Promise<void>;
     /** Ask a yes/no question; false when the user cancels */
     confirm(message: string): Promise<boolean>;
     loginOrg(options: { instanceUrl?: string; alias?: string }): Promise<void>;
@@ -128,6 +131,9 @@ export function createRequestHandler(deps: HandlerDeps): RequestHandler {
                     message.content as string,
                     message.mimeType as string
                 );
+                return undefined;
+            case ALERT:
+                await ui.alert(message.message as string);
                 return undefined;
             case CONFIRM:
                 return ui.confirm(message.message as string);

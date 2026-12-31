@@ -186,7 +186,6 @@ export const MonacoEditor = forwardRef<MonacoEditorRef, MonacoEditorProps>(
                 }
             };
             // Mount-only: subsequent prop changes flow through the effects below.
-            // eslint-disable-next-line react-hooks/exhaustive-deps
         }, []);
 
         // The editor's own suggestions first, then the host's (VS Code's providers)

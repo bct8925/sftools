@@ -61,6 +61,36 @@ export default [
         },
     },
 
+    // A VS Code webview never shows browser dialogs, so shared UI must ask through the platform
+    {
+        files: ['src/**/*.{ts,tsx}'],
+        ignores: [
+            'src/platform/chrome.ts',
+            // Chrome only, and Chrome's site access prompt must still count as the user's click
+            'src/auth/start-authorization.ts',
+            'src/components/settings/ConnectionList.tsx',
+            'src/components/settings/EditConnectionModal.tsx',
+        ],
+        languageOptions: { parser: tseslint.parser },
+        rules: {
+            'no-restricted-globals': [
+                'error',
+                ...['alert', 'confirm', 'prompt'].map(name => ({
+                    name,
+                    message: 'Use getPlatform().alert or .confirm: VS Code never shows this dialog.',
+                })),
+            ],
+            'no-restricted-properties': [
+                'error',
+                ...['alert', 'confirm', 'prompt'].map(property => ({
+                    object: 'window',
+                    property,
+                    message: 'Use getPlatform().alert or .confirm: VS Code never shows this dialog.',
+                })),
+            ],
+        },
+    },
+
     // Main source files
     {
         files: ['src/**/*.js', 'scripts/**/*.js'],

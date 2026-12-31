@@ -10,6 +10,7 @@ import {
     deleteAllTraceFlags,
 } from '../../api/salesforce';
 import { ConnectionRun, ConnectionSwitchedError, isStoppedRead } from '../../api/connection-run';
+import { getPlatform } from '../../platform';
 import type { SObject } from '../../types/salesforce';
 import { SearchBox, type SearchBoxRenderData } from '../utils-tools/SearchBox';
 import { ButtonIcon } from '../button-icon/ButtonIcon';
@@ -56,7 +57,7 @@ export function DebugLogsSettingsModal({ onClose }: DebugLogsSettingsModalProps)
             }
             toast.update(toastId, error.message, 'error');
             if (error instanceof ConnectionSwitchedError) {
-                alert(error.message);
+                getPlatform().alert(error.message);
             }
         },
         [toast]
@@ -64,7 +65,7 @@ export function DebugLogsSettingsModal({ onClose }: DebugLogsSettingsModalProps)
 
     const handleEnableForMe = useCallback(async () => {
         if (!isAuthenticated) {
-            alert('Not authenticated. Please authorize via the connection selector.');
+            getPlatform().alert('Not authenticated. Please authorize via the connection selector.');
             return;
         }
 
@@ -109,13 +110,16 @@ export function DebugLogsSettingsModal({ onClose }: DebugLogsSettingsModalProps)
 
     const handleDeleteFlags = useCallback(async () => {
         if (!isAuthenticated) {
-            alert('Not authenticated. Please authorize via the connection selector.');
+            getPlatform().alert('Not authenticated. Please authorize via the connection selector.');
             return;
         }
 
-        if (!confirm('Delete ALL trace flags? This cannot be undone.')) {
-            return;
-        }
+        const run = new ConnectionRun();
+        const isConfirmed = await getPlatform().confirm(
+            'Delete ALL trace flags? This cannot be undone.'
+        );
+        // The org can change while the question is open
+        if (!isConfirmed || run.isStopped) return;
 
         const id = toast.show('Deleting trace flags...', 'loading');
         setDeleteFlagsLoading(true);
@@ -141,7 +145,7 @@ export function DebugLogsSettingsModal({ onClose }: DebugLogsSettingsModalProps)
 
     const handleDeleteLogs = useCallback(async () => {
         if (!isAuthenticated) {
-            alert('Not authenticated. Please authorize via the connection selector.');
+            getPlatform().alert('Not authenticated. Please authorize via the connection selector.');
             return;
         }
 
@@ -158,11 +162,10 @@ export function DebugLogsSettingsModal({ onClose }: DebugLogsSettingsModalProps)
             }
 
             const sizeStr = formatBytes(stats.totalSize);
-            if (
-                !confirm(
-                    `Delete ${stats.count} debug log${stats.count !== 1 ? 's' : ''} (${sizeStr})? This cannot be undone.`
-                )
-            ) {
+            const isConfirmed = await getPlatform().confirm(
+                `Delete ${stats.count} debug log${stats.count !== 1 ? 's' : ''} (${sizeStr})? This cannot be undone.`
+            );
+            if (!isConfirmed) {
                 toast.dismiss(id);
                 return;
             }

@@ -1,5 +1,6 @@
 // Execute section — import button, results, and downloads
 import { useCallback } from 'react';
+import { getPlatform } from '../../platform';
 import { downloadCsv } from '../../lib/csv-utils';
 import { OPERATION_LABELS } from './operations';
 import { describeOutcome } from './outcome';
@@ -31,15 +32,12 @@ export function ExecuteSection({
 }: ExecuteSectionProps) {
     const operationLabel = OPERATION_LABELS[operation];
 
-    const handleExecute = useCallback(() => {
+    const handleExecute = useCallback(async () => {
         const label = objectName ?? 'records';
-        if (
-            !confirm(
-                `${operationLabel} ${rowCount.toLocaleString()} ${label} records? This cannot be undone.`
-            )
-        ) {
-            return;
-        }
+        const isConfirmed = await getPlatform().confirm(
+            `${operationLabel} ${rowCount.toLocaleString()} ${label} records? This cannot be undone.`
+        );
+        if (!isConfirmed) return;
         onExecute();
     }, [onExecute, rowCount, objectName, operationLabel]);
 

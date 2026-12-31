@@ -284,17 +284,17 @@ export function QueryTab() {
         const query = editorRef.current?.getValue().trim() ?? '';
 
         if (!query) {
-            alert('Please enter a SOQL query.');
+            getPlatform().alert('Please enter a SOQL query.');
             return;
         }
 
         if (!isAuthenticated) {
-            alert('Not authenticated. Please authorize via the connection selector.');
+            getPlatform().alert('Not authenticated. Please authorize via the connection selector.');
             return;
         }
 
         if (useToolingApi) {
-            alert('Bulk export is not supported with Tooling API.');
+            getPlatform().alert('Bulk export is not supported with Tooling API.');
             return;
         }
 
@@ -336,7 +336,7 @@ export function QueryTab() {
             toast.update(id, `Exported ${rowCount.toLocaleString()} records`, 'success');
         } catch (error) {
             toast.update(id, 'Export failed', 'error');
-            alert(`Bulk export failed: ${(error as Error).message}`);
+            getPlatform().alert(`Bulk export failed: ${(error as Error).message}`);
         } finally {
             setBulkExportInProgress(false);
             toastIdRef.current = null;
@@ -374,7 +374,7 @@ export function QueryTab() {
         } else {
             toast.update(id, 'Save Failed', 'error');
             const errorMsg = errors.map(e => `Record ${e.recordId}: ${e.error}`).join('\n');
-            alert(`Failed to save some records:\n\n${errorMsg}`);
+            getPlatform().alert(`Failed to save some records:\n\n${errorMsg}`);
         }
     }, [activeTab, toast, updateRecordData, clearAllModified]);
 
@@ -411,7 +411,10 @@ export function QueryTab() {
         if (!activeTab || activeTab.selectedRecords.size === 0 || !activeTab.objectName) return;
 
         const count = activeTab.selectedRecords.size;
-        if (!window.confirm(`Delete ${count} record(s)? This cannot be undone.`)) return;
+        const isConfirmed = await getPlatform().confirm(
+            `Delete ${count} record(s)? This cannot be undone.`
+        );
+        if (!isConfirmed) return;
         if (!isActiveResultConnection(activeTab.connection)) return;
 
         const id = toast.show('Deleting...', 'loading');
@@ -439,7 +442,7 @@ export function QueryTab() {
         } else {
             toast.update(id, 'Delete Failed', 'error');
             const errorMsg = errors.map(e => `Record ${e.recordId}: ${e.error}`).join('\n');
-            alert(`Failed to delete some records:\n\n${errorMsg}`);
+            getPlatform().alert(`Failed to delete some records:\n\n${errorMsg}`);
         }
     }, [activeTab, toast, removeRecords]);
 

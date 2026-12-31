@@ -1,7 +1,8 @@
 import { useState, useCallback, useEffect } from 'react';
 import { useConnection } from '../../contexts/ConnectionContext';
 import { searchFlows, getFlowVersions, deleteInactiveFlowVersions } from '../../api/salesforce';
-import { isStoppedRead } from '../../api/connection-run';
+import { ConnectionRun, isStoppedRead } from '../../api/connection-run';
+import { getPlatform } from '../../platform';
 import type { SObject } from '../../types/salesforce';
 import { SearchBox, type SearchBoxRenderData } from './SearchBox';
 import sharedStyles from './utils-tools.module.css';
@@ -70,7 +71,12 @@ export function FlowCleanup() {
         const inactiveVersions = versions.filter(v => v.Status !== 'Active');
         if (inactiveVersions.length === 0) return;
 
-        if (!confirm(`Delete ${inactiveVersions.length} inactive flow version(s)?`)) return;
+        const run = new ConnectionRun();
+        const isConfirmed = await getPlatform().confirm(
+            `Delete ${inactiveVersions.length} inactive flow version(s)?`
+        );
+        // The org can change while the question is open
+        if (!isConfirmed || run.isStopped) return;
 
         setStatus({ type: 'loading', message: 'Deleting versions...' });
 

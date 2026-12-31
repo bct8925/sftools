@@ -4,6 +4,7 @@ import { flattenColumnMetadata, type QueryColumn } from '../../lib/column-utils'
 import { executeQueryWithColumns, fetchQueryMore, getObjectDescribe } from '../../api/salesforce';
 import { ConnectionRun, isStoppedRead } from '../../api/connection-run';
 import type { FieldDescribe, SObject } from '../../types/salesforce';
+import { getPlatform } from '../../platform';
 import { useToast } from '../../contexts/ToastContext';
 import {
     getRequestConnection,
@@ -197,12 +198,12 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
         const query = options.editorRef.current?.getValue().trim() ?? '';
 
         if (!query) {
-            alert('Please enter a SOQL query.');
+            getPlatform().alert('Please enter a SOQL query.');
             return;
         }
 
         if (!isAuthenticated) {
-            alert('Not authenticated. Please authorize via the connection selector.');
+            getPlatform().alert('Not authenticated. Please authorize via the connection selector.');
             return;
         }
 

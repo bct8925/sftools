@@ -53,6 +53,7 @@ describe('DataImportTab when an org switch stops an import', () => {
             'confirm',
             vi.fn(() => true)
         );
+        vi.stubGlobal('alert', vi.fn());
         vi.mocked(executeBulkIngest).mockImplementation(
             () => new Promise((_resolve, reject) => failImport.push(reject))
         );
@@ -97,7 +98,8 @@ describe('DataImportTab when an org switch stops an import', () => {
 
         // Asserts
         expect(screen.getByRole('button', { name: 'Cancel Insert' })).toBeTruthy();
-        // Only the toast says it
+        // Said in a dialog and a toast, not on the newer import's page
+        expect(alert).toHaveBeenCalledWith(STOPPED);
         expect(screen.getAllByText(STOPPED)).toHaveLength(1);
     });
 

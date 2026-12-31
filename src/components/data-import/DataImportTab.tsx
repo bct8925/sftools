@@ -5,6 +5,7 @@ import { useToast } from '../../contexts/ToastContext';
 import { getGlobalDescribe, getObjectDescribe } from '../../api/salesforce';
 import { executeBulkIngest } from '../../api/salesforce';
 import { ConnectionRun, isStoppedRead } from '../../api/connection-run';
+import { getPlatform } from '../../platform';
 import { reconstructCsv, splitCsvIntoChunks } from '../../lib/csv-parse';
 import {
     getEligibleFields,
@@ -210,7 +211,11 @@ export function DataImportTab() {
             const message = (err as Error).message;
             toast.update(toastId, message, 'error');
             // After an org switch, a newer Data Import may already own the page's state
-            if (runControllerRef.current === controller) setError(message);
+            if (runControllerRef.current === controller) {
+                setError(message);
+            } else {
+                getPlatform().alert(message);
+            }
         }
     }, [
         state.objectName,

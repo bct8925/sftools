@@ -167,6 +167,17 @@ describe('native-messaging', () => {
             expect(mockPort.port.disconnect).toHaveBeenCalled();
             expect(mod.isProxyConnected()).toBe(false);
         });
+        it('rejects a request that is still waiting for its answer', async () => {
+            // Setup
+            await connectHelper();
+            const promise = mod.sendProxyRequest({ type: 'fetch', url: 'https://example.com' });
+
+            // Test
+            mod.disconnectNative();
+
+            // Asserts
+            await expect(promise).rejects.toThrow('The proxy disconnected before answering');
+        });
         it('does nothing when not connected', () => {
             mod.disconnectNative(); // should not throw
             expect(mockPort.port.disconnect).not.toHaveBeenCalled();

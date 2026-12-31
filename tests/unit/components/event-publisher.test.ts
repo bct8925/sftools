@@ -7,7 +7,7 @@
  */
 
 import { createElement } from 'react';
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ConnectionSwitchedError } from '../../../src/api/connection-run';
 import { publishPlatformEvent } from '../../../src/api/salesforce';
@@ -34,7 +34,12 @@ async function publishAndFail(error: Error) {
 }
 
 describe('EventPublisher', () => {
-    afterEach(cleanup);
+    beforeEach(() => vi.stubGlobal('alert', vi.fn()));
+
+    afterEach(() => {
+        cleanup();
+        vi.unstubAllGlobals();
+    });
 
     it('EP-U-001: names the org to check when an org switch stopped the publish', async () => {
         // Test
@@ -42,6 +47,8 @@ describe('EventPublisher', () => {
 
         // Asserts
         expect(screen.getByText('Check Production.')).toBeTruthy();
+        // The toast closes by itself, so the message must also wait for the user
+        expect(alert).toHaveBeenCalledWith('Check Production.');
     });
 
     it('EP-U-002: shows a short error for any other failure', async () => {
@@ -50,5 +57,6 @@ describe('EventPublisher', () => {
 
         // Asserts
         expect(screen.getByText('Error')).toBeTruthy();
+        expect(alert).not.toHaveBeenCalled();
     });
 });

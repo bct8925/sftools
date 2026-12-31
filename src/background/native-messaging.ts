@@ -127,10 +127,7 @@ export function connectNative(): Promise<InitResponse> {
                 proxySecret = null;
                 proxyVersion = null;
 
-                for (const [_id, pending] of pendingRequests) {
-                    pending.reject(new MaybeSentError('The proxy disconnected before answering'));
-                }
-                pendingRequests.clear();
+                rejectPendingRequests();
                 publishProxyStatus();
             });
 
@@ -173,7 +170,17 @@ export function disconnectNative(): void {
     proxyHttpPort = null;
     proxySecret = null;
     proxyVersion = null;
+    // Chrome doesn't fire onDisconnect on the side that disconnects
+    rejectPendingRequests();
     publishProxyStatus();
+}
+
+/** No answer can arrive once the port is closed, so don't leave requests waiting for one */
+function rejectPendingRequests(): void {
+    for (const pending of pendingRequests.values()) {
+        pending.reject(new MaybeSentError('The proxy disconnected before answering'));
+    }
+    pendingRequests.clear();
 }
 
 /** Tell every open page the proxy status, so none has to remember an old answer */

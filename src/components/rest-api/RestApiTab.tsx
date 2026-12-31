@@ -3,7 +3,7 @@ import { CodeEditor, type CodeEditorRef } from '../code-editor/CodeEditor';
 import { RestApiHistory, type RestApiHistoryRef, type RestApiRequest } from './RestApiHistory';
 import { useConnection } from '../../contexts/ConnectionContext';
 import { executeRestRequest } from '../../api/salesforce';
-import { isStoppedRead } from '../../api/connection-run';
+import { ConnectionSwitchedError, isStoppedRead } from '../../api/connection-run';
 import { shouldShowBody } from '../../lib/rest-api-utils';
 import type { RestApiResponse } from '../../types/salesforce';
 import { CollapseChevron } from '../collapse-chevron/CollapseChevron';
@@ -32,6 +32,8 @@ export function RestApiTab() {
     const requestEditorRef = useRef<CodeEditorRef>(null);
     const responseEditorRef = useRef<CodeEditorRef>(null);
     const historyRef = useRef<RestApiHistoryRef>(null);
+    // The newest request, which owns the response editor
+    const latestRequestRef = useRef<string | null>(null);
 
     const showBodyInput = shouldShowBody(method);
 
@@ -115,7 +117,13 @@ export function RestApiTab() {
         }
 
         const id = toast.show('Loading...', 'loading');
-        responseEditorRef.current?.setValue('// Loading...');
+        latestRequestRef.current = id;
+        // An older request must not write over the response of a newer one
+        const isLatest = () => latestRequestRef.current === id;
+        const showResponse = (text: string) => {
+            if (isLatest()) responseEditorRef.current?.setValue(text);
+        };
+        showResponse('// Loading...');
 
         try {
             const response: RestApiResponse = await executeRestRequest(urlValue, method, body);
@@ -127,13 +135,13 @@ export function RestApiTab() {
             }
 
             if (typeof response.data === 'object') {
-                responseEditorRef.current?.setValue(JSON.stringify(response.data, null, 2));
+                showResponse(JSON.stringify(response.data, null, 2));
             } else if (response.raw) {
-                responseEditorRef.current?.setValue(response.raw);
+                showResponse(response.raw);
             } else if (response.error) {
-                responseEditorRef.current?.setValue(`Error: ${response.error}`);
+                showResponse(`Error: ${response.error}`);
             } else {
-                responseEditorRef.current?.setValue(response.statusText || 'No response');
+                showResponse(response.statusText || 'No response');
             }
 
             // Save to history after successful request
@@ -142,11 +150,14 @@ export function RestApiTab() {
         } catch (error) {
             if (isStoppedRead(error)) {
                 toast.dismiss(id);
-                responseEditorRef.current?.setValue(RESPONSE_PLACEHOLDER);
+                showResponse(RESPONSE_PLACEHOLDER);
                 return;
             }
             toast.update(id, 'Client Error', 'error');
-            responseEditorRef.current?.setValue(`Error: ${(error as Error).message}`);
+            showResponse(`Error: ${(error as Error).message}`);
+            if (error instanceof ConnectionSwitchedError && !isLatest()) {
+                getPlatform().alert(error.message);
+            }
             console.error('REST API Error:', error);
         }
     }, [url, method, showBodyInput, isAuthenticated, toast]);

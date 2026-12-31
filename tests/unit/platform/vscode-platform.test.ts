@@ -74,6 +74,20 @@ describe('createVsCodePlatform', () => {
         });
     });
 
+    it('asks yes/no questions through the host, as a webview has no dialogs', async () => {
+        const { platform, posted, deliver } = setup();
+        const answer = platform.confirm('Switch anyway?');
+        expect(posted[0].message).toEqual({ type: 'host:confirm', message: 'Switch anyway?' });
+        deliver({ kind: 'response', id: 1, result: true });
+        await expect(answer).resolves.toBe(true);
+    });
+
+    it('shows messages through the host', () => {
+        const { platform, posted } = setup();
+        platform.alert('Save failed');
+        expect(posted[0].message).toEqual({ type: 'host:alert', message: 'Save failed' });
+    });
+
     it('opens tools and records through the host', () => {
         const { platform, posted } = setup();
         platform.openFeature('apex');

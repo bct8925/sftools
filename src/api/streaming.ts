@@ -1,9 +1,8 @@
 // Streaming Channels - Functions for discovering and publishing to streaming channels
 
 import type { QueryResult } from '../types/salesforce';
-import { getInstanceUrl, getAuthorizationHeader } from '../auth/auth';
 import { API_VERSION } from './constants';
-import { smartFetch } from './fetch';
+import { ConnectionRun } from './connection-run';
 import { salesforceRequest } from './salesforce-request';
 
 interface EntityDefinition {
@@ -101,24 +100,20 @@ export async function publishPlatformEvent(
     eventType: string,
     payload: Record<string, unknown>
 ): Promise<PublishEventResult> {
-    const response = await smartFetch(
-        `${getInstanceUrl()}/services/data/v${API_VERSION}/sobjects/${eventType}`,
-        {
-            method: 'POST',
-            headers: {
-                Authorization: getAuthorizationHeader(),
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(payload),
-        }
-    );
+    const run = new ConnectionRun();
+    const response = await run.send(`/services/data/v${API_VERSION}/sobjects/${eventType}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    });
+    run.assertActive();
 
     if (response.success) {
         const data = JSON.parse(response.data ?? '{}');
         return { success: true, id: data.id, error: null };
     }
 
-    let errorMsg = 'Publish failed';
+    let errorMsg = response.error || 'Publish failed';
     try {
         const errorData = JSON.parse(response.data ?? '{}');
         if (Array.isArray(errorData) && errorData[0]?.message) {

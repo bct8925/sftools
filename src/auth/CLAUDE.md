@@ -11,6 +11,7 @@ The `auth/` directory contains authentication, OAuth flow, and multi-connection 
 ```
 auth/
 ├── auth.ts                # Multi-connection storage and state
+├── connection-store.ts    # The only writer of the saved Connections (Web Lock)
 ├── start-authorization.ts # OAuth flow initiation
 ├── pkce.ts                # PKCE verifier and S256 challenge
 └── oauth-credentials.ts   # OAuth client configuration
@@ -86,6 +87,10 @@ const url = getInstanceUrl();        // Returns cached instance URL
 const authenticated = isAuthenticated(); // Returns !!(ACCESS_TOKEN && INSTANCE_URL)
 const connectionId = getActiveConnectionId(); // Returns active connection ID
 ```
+
+#### Changing saved Connections
+
+Every write goes through `connection-store.ts` (`changeConnections`, `changeConnection`), from pages and the service worker alike. Never `storage.set({ connections })` elsewhere: the whole list is rewritten, so an unlocked write can undo another, such as a refreshed token. The change function is synchronous so the lock is never held across a network call or taken twice. In VS Code nothing is written (the sf CLI owns the Connections). jsdom has no Web Locks; tests use `tests/unit/mocks/locks.ts`.
 
 #### Connection Storage Schema
 

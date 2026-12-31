@@ -210,6 +210,13 @@
    Query Results
    ============================================================ */
 
+.readOnlyNotice {
+    padding: var(--spacing-sm) 15px;
+    font-size: 13px;
+    color: var(--text-muted);
+    border-bottom: 1px solid var(--border-color);
+}
+
 .results {
     flex: 1;
     min-height: 0;

@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import { useConnection } from '../../contexts/ConnectionContext';
 import { startAuthorizationWithLegacyOffer } from '../../auth/start-authorization';
 import { getSessionType } from '../../auth/auth';
+import { getToolsWithUnsavedChanges } from '../../hooks/useUnsavedChanges';
 import type { SessionType } from '../../types/salesforce';
 import { ConnectionCard } from './ConnectionCard';
 import styles from './ConnectionList.module.css';
@@ -65,9 +66,13 @@ export function ConnectionList({ onEditConnection }: ConnectionListProps) {
 
     const handleDelete = useCallback(
         async (connectionId: string) => {
-            if (!confirm('Remove this connection?')) return;
-
             const wasActive = activeConnection?.id === connectionId;
+            const tools = wasActive ? getToolsWithUnsavedChanges() : [];
+            const warning = tools.length
+                ? `You have unsaved changes in ${tools.join(', ')} that can't be saved once this connection is removed. `
+                : '';
+            if (!confirm(`${warning}Remove this connection?`)) return;
+
             if (wasActive) {
                 setActiveConnection(null);
             }

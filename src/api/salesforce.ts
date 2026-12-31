@@ -13,10 +13,10 @@ import type {
     FlowDefinition,
     FlowVersion,
 } from '../types/salesforce';
-import { getAuthorizationHeader, getInstanceUrl, getActiveConnectionId } from '../auth/auth';
+import { getActiveConnectionId } from '../auth/auth';
 import { storage } from '../platform';
 import { API_VERSION } from './constants';
-import { smartFetch } from './fetch';
+import { ConnectionRun } from './connection-run';
 import { salesforceRequest } from './salesforce-request';
 import { ensureTraceFlag, getLatestAnonymousLog } from './debug-logs';
 
@@ -29,6 +29,7 @@ import { ensureTraceFlag, getLatestAnonymousLog } from './debug-logs';
  * Batches deletes into groups of 25 (Tooling API composite limit)
  */
 async function bulkDeleteTooling(sobjectType: string, ids: string[]): Promise<number> {
+    const run = new ConnectionRun();
     let deletedCount = 0;
     const batchSize = 25;
 
@@ -44,6 +45,7 @@ async function bulkDeleteTooling(sobjectType: string, ids: string[]): Promise<nu
         };
 
         await salesforceRequest(`/services/data/v${API_VERSION}/tooling/composite`, {
+            run,
             method: 'POST',
             body: JSON.stringify(compositeRequest),
         });
@@ -84,10 +86,9 @@ function getDescribeCacheKey(connectionId: string): string {
 }
 
 /**
- * Get the describe cache for the current connection
+ * Get the describe cache for a connection
  */
-async function getDescribeCache(): Promise<DescribeCache> {
-    const connectionId = getActiveConnectionId();
+async function getDescribeCache(connectionId: string | null): Promise<DescribeCache> {
     if (!connectionId) return { global: null, objects: {} };
 
     const key = getDescribeCacheKey(connectionId);
@@ -96,13 +97,13 @@ async function getDescribeCache(): Promise<DescribeCache> {
 }
 
 /**
- * Save describe data to cache for the current connection
+ * Save describe data to cache for the connection it was fetched from
  */
 async function setDescribeCache(
+    connectionId: string | null,
     type: string,
     data: DescribeGlobalResult | ObjectDescribeResult
 ): Promise<void> {
-    const connectionId = getActiveConnectionId();
     if (!connectionId) return;
 
     const key = getDescribeCacheKey(connectionId);
@@ -166,9 +167,10 @@ interface ChatterUser {
 /**
  * Get current user ID
  */
-export async function getCurrentUserId(): Promise<string> {
+export async function getCurrentUserId(run?: ConnectionRun): Promise<string> {
     const response = await salesforceRequest<ChatterUser>(
-        `/services/data/v${API_VERSION}/chatter/users/me`
+        `/services/data/v${API_VERSION}/chatter/users/me`,
+        { run }
     );
     if (!response.json) {
         throw new Error('No user data returned from API');
@@ -189,24 +191,28 @@ export interface ExecuteAnonymousResult {
  * Execute anonymous Apex code
  * When debug is true, sets up trace flags and retrieves the debug log.
  * When debug is false (default), skips trace flag setup and log retrieval for faster execution.
+ * Switching org stops the run before its next step.
  */
 export async function executeAnonymousApex(
     apexCode: string,
     onProgress?: (message: string) => void,
     debug = false
 ): Promise<ExecuteAnonymousResult> {
+    // Apex can change anything, though it is sent as a GET
+    const run = new ConnectionRun({ changesData: true });
     if (debug) {
         // Step 1: Setup trace flag
         onProgress?.('Setting up trace...');
-        const userId = await getCurrentUserId();
-        await ensureTraceFlag(userId);
+        const userId = await getCurrentUserId(run);
+        await ensureTraceFlag(userId, run);
     }
 
     // Step 2: Execute the apex
     onProgress?.('Executing...');
     const encodedCode = encodeURIComponent(apexCode);
     const response = await salesforceRequest<ApexExecutionResult>(
-        `/services/data/v${API_VERSION}/tooling/executeAnonymous/?anonymousBody=${encodedCode}`
+        `/services/data/v${API_VERSION}/tooling/executeAnonymous/?anonymousBody=${encodedCode}`,
+        { run }
     );
     const execution = response.json;
 
@@ -219,7 +225,7 @@ export async function executeAnonymousApex(
     if (debug && execution.compiled) {
         onProgress?.('Fetching log...');
         await new Promise(resolve => setTimeout(resolve, 500));
-        debugLog = await getLatestAnonymousLog();
+        debugLog = await getLatestAnonymousLog(run);
     }
 
     return { execution, debugLog };
@@ -247,7 +253,8 @@ export interface QueryMoreResult {
 export async function executeQueryWithColumns(
     soql: string,
     useToolingApi = false,
-    includeDeleted = false
+    includeDeleted = false,
+    run = new ConnectionRun()
 ): Promise<QueryWithColumnsResult> {
     const encodedQuery = encodeURIComponent(soql);
     const apiPath = useToolingApi ? 'tooling/query' : includeDeleted ? 'queryAll' : 'query';
@@ -260,11 +267,11 @@ export async function executeQueryWithColumns(
     const columnsResponse = await salesforceRequest<{
         columnMetadata?: ColumnMetadata[];
         entityName?: string;
-    }>(`${baseUrl}&columns=true`);
+    }>(`${baseUrl}&columns=true`, { run });
     const columnData = columnsResponse.json ?? { columnMetadata: [], entityName: null };
 
     // Only proceed with data request if columns request succeeded
-    const dataResponse = await salesforceRequest<QueryResult>(`${baseUrl}`);
+    const dataResponse = await salesforceRequest<QueryResult>(`${baseUrl}`, { run });
     const queryData = dataResponse.json ?? { records: [], totalSize: 0, done: true };
 
     return {
@@ -299,16 +306,21 @@ export async function fetchQueryMore(nextRecordsUrl: string): Promise<QueryMoreR
  * Get global describe metadata (all objects)
  * Uses cache if available, otherwise fetches and caches
  */
-export async function getGlobalDescribe(bypassCache = false): Promise<DescribeGlobalResult> {
+export async function getGlobalDescribe(
+    bypassCache = false,
+    run = new ConnectionRun()
+): Promise<DescribeGlobalResult> {
     if (!bypassCache) {
-        const cache = await getDescribeCache();
+        const cache = await getDescribeCache(run.connectionId);
+        run.assertActive();
         if (cache.global) {
             return cache.global;
         }
     }
 
     const response = await salesforceRequest<DescribeGlobalResult>(
-        `/services/data/v${API_VERSION}/sobjects`
+        `/services/data/v${API_VERSION}/sobjects`,
+        { run }
     );
     const data = response.json;
 
@@ -317,7 +329,8 @@ export async function getGlobalDescribe(bypassCache = false): Promise<DescribeGl
     }
 
     // Cache the result
-    await setDescribeCache('global', data);
+    await setDescribeCache(run.connectionId, 'global', data);
+    run.assertActive();
 
     return data;
 }
@@ -328,17 +341,20 @@ export async function getGlobalDescribe(bypassCache = false): Promise<DescribeGl
  */
 export async function getObjectDescribe(
     objectType: string,
-    bypassCache = false
+    bypassCache = false,
+    run = new ConnectionRun()
 ): Promise<ObjectDescribeResult> {
     if (!bypassCache) {
-        const cache = await getDescribeCache();
+        const cache = await getDescribeCache(run.connectionId);
+        run.assertActive();
         if (cache.objects[objectType]) {
             return cache.objects[objectType];
         }
     }
 
     const response = await salesforceRequest<ObjectDescribeResult>(
-        `/services/data/v${API_VERSION}/sobjects/${objectType}/describe`
+        `/services/data/v${API_VERSION}/sobjects/${objectType}/describe`,
+        { run }
     );
     const data = response.json;
 
@@ -347,7 +363,8 @@ export async function getObjectDescribe(
     }
 
     // Cache the result
-    await setDescribeCache(objectType, data);
+    await setDescribeCache(run.connectionId, objectType, data);
+    run.assertActive();
 
     return data;
 }
@@ -365,6 +382,8 @@ export async function getRecordWithRelationships(
     recordId: string,
     fields: FieldDescribe[]
 ): Promise<RecordWithRelationships> {
+    const run = new ConnectionRun();
+
     // Collect unique referenced object types
     const referencedTypes = new Set<string>();
     for (const field of fields) {
@@ -377,7 +396,7 @@ export async function getRecordWithRelationships(
     const nameFieldMap: Record<string, string> = {};
     if (referencedTypes.size > 0) {
         const describes = await Promise.all(
-            [...referencedTypes].map(type => getObjectDescribe(type).catch(() => null))
+            [...referencedTypes].map(type => getObjectDescribe(type, false, run).catch(() => null))
         );
 
         [...referencedTypes].forEach((type, index) => {
@@ -410,7 +429,8 @@ export async function getRecordWithRelationships(
 
     const soql = `SELECT ${fieldNames.join(', ')} FROM ${objectType} WHERE Id = '${recordId}'`;
     const response = await salesforceRequest<QueryResult>(
-        `/services/data/v${API_VERSION}/query/?q=${encodeURIComponent(soql)}`
+        `/services/data/v${API_VERSION}/query/?q=${encodeURIComponent(soql)}`,
+        { run }
     );
 
     if (!response.json?.records || response.json.records.length === 0) {
@@ -452,15 +472,16 @@ export async function executeRestRequest(
     method: string,
     body: string | null = null
 ): Promise<RestApiResponse> {
-    const response = await smartFetch(`${getInstanceUrl()}${endpoint}`, {
+    const run = new ConnectionRun();
+    const response = await run.send(endpoint, {
         method,
         headers: {
-            Authorization: getAuthorizationHeader(),
             Accept: 'application/json',
             'Content-Type': 'application/json',
         },
         body: body ?? undefined,
     });
+    run.assertActive();
 
     let data: unknown = response.data;
     try {

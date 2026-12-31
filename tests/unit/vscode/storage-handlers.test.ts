@@ -134,6 +134,8 @@ function deps(): HandlerDeps & { [K in keyof HandlerDeps]: any } {
             openFeature: vi.fn(),
             openRecord: vi.fn(),
             saveFile: vi.fn(async () => {}),
+            alert: vi.fn(async () => {}),
+            confirm: vi.fn(async () => true),
             loginOrg: vi.fn(async () => {}),
             setDefaultOrg: vi.fn(async () => ({ scope: 'project' })),
             reload: vi.fn(),
@@ -158,25 +160,15 @@ describe('createRequestHandler', () => {
         });
     });
 
-    it('routes fetch and proxyFetch to the host HTTP client', async () => {
+    it('routes fetch to the host HTTP client', async () => {
         const d = deps();
-        const handle = createRequestHandler(d);
-        await handle(
+        await createRequestHandler(d)(
             { type: 'fetch', url: 'u', options: { method: 'GET' }, connectionId: 'c' },
             'p1'
         );
-        await handle(
-            { type: 'proxyFetch', url: 'u', method: 'POST', body: 'b', connectionId: 'c' },
-            'p1'
-        );
-        expect(d.http.fetch).toHaveBeenNthCalledWith(1, {
+        expect(d.http.fetch).toHaveBeenCalledWith({
             url: 'u',
             options: { method: 'GET' },
-            connectionId: 'c',
-        });
-        expect(d.http.fetch).toHaveBeenNthCalledWith(2, {
-            url: 'u',
-            options: { method: 'POST', headers: undefined, body: 'b' },
             connectionId: 'c',
         });
     });
@@ -188,6 +180,22 @@ describe('createRequestHandler', () => {
             { type: 'subscribe', channel: '/event/X__e' },
             'p7'
         );
+    });
+
+    it('asks the user through VS Code and returns the answer', async () => {
+        const d = deps();
+        const answer = await createRequestHandler(d)(
+            { type: 'host:confirm', message: 'Switch anyway?' },
+            'p1'
+        );
+        expect(d.ui.confirm).toHaveBeenCalledWith('Switch anyway?');
+        expect(answer).toBe(true);
+    });
+
+    it('shows a message through VS Code', async () => {
+        const d = deps();
+        await createRequestHandler(d)({ type: 'host:alert', message: 'Save failed' }, 'p1');
+        expect(d.ui.alert).toHaveBeenCalledWith('Save failed');
     });
 
     it('routes editor theme, grammar and completion requests', async () => {

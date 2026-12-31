@@ -65,6 +65,10 @@ export const OPEN_EXTERNAL = 'host:openExternal';
 export const OPEN_FEATURE = 'host:openFeature';
 export const OPEN_RECORD = 'host:openRecord';
 export const SAVE_FILE = 'host:saveFile';
+/** Show a message in a VS Code dialog. { message } */
+export const ALERT = 'host:alert';
+/** Ask a yes/no question in a VS Code dialog. { message } => boolean */
+export const CONFIRM = 'host:confirm';
 export const LOGIN_ORG = 'host:loginOrg';
 export const REFRESH_ORGS = 'host:refreshOrgs';
 /** Make an org the sf CLI default (target-org). { username } */

@@ -2,6 +2,8 @@
 // Talks to the extension host (vscode/src) over postMessage using ./protocol.
 
 import {
+    ALERT,
+    CONFIRM,
     isHostToWebviewEnvelope,
     OPEN_EXTERNAL,
     OPEN_FEATURE,
@@ -135,6 +137,12 @@ export function createVsCodePlatform(
         },
         async saveFile(filename: string, content: string, mimeType: string): Promise<void> {
             await sendMessage({ type: SAVE_FILE, filename, content, mimeType });
+        },
+        alert(message: string): void {
+            fireAndForget({ type: ALERT, message });
+        },
+        confirm(message: string): Promise<boolean> {
+            return sendMessage<boolean>({ type: CONFIRM, message });
         },
         getLaunchParams(): URLSearchParams {
             return new URLSearchParams(bootstrap?.launchParams ?? '');

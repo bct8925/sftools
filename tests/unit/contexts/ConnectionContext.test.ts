@@ -1,11 +1,8 @@
 /**
  * Tests for src/contexts/ConnectionContext.tsx: the session check made when a page opens
  *
- * Test IDs: CC-U-001 through CC-U-007
- * - CC-U-001: Check waits for the proxy status and goes through proxyFetch when connected
- * - CC-U-002: Check waits for the proxy status and goes through extensionFetch when disconnected
- * - CC-U-003: Check goes through extensionFetch once the status lookup fails
- * - CC-U-004: A status lookup that never answers delays the check only up to the limit
+ * Test IDs: CC-U-001, CC-U-005 through CC-U-007
+ * - CC-U-001: Check is sent without waiting for the proxy status
  * - CC-U-005: Connections load without waiting for the proxy status
  * - CC-U-006: Check is still made in VS Code
  * - CC-U-007: Check is still made on a page without a host runtime
@@ -18,8 +15,6 @@ import { createMockConnection } from '../mocks/salesforce';
 
 const SESSION_CHECK_URL = expect.stringMatching(/\/services\/data\/v[\d.]+\/$/);
 const OK_RESPONSE = { success: true, status: 200, data: '{}' };
-// Comfortably past the limit in fetch.ts, without tying the tests to its exact value
-const PAST_WAIT_LIMIT_MS = 10_000;
 
 interface Message {
     type: string;
@@ -29,19 +24,14 @@ interface Message {
 describe('ConnectionContext session check on open', () => {
     const originalRuntime = chrome.runtime;
     const originalRuntimeId = chrome.runtime.id;
-    let answerProxyInfo: (info: { success: boolean; connected: boolean }) => void;
-    let failProxyInfo: (error: Error) => void;
     let sendMessage: ReturnType<typeof vi.fn>;
 
     beforeEach(() => {
         vi.useFakeTimers();
-        // Reset modules so the proxy routing state starts fresh
         vi.resetModules();
 
-        const proxyInfo = new Promise((resolve, reject) => {
-            answerProxyInfo = resolve;
-            failProxyInfo = reject;
-        });
+        // The proxy status lookup never answers
+        const proxyInfo = new Promise(() => {});
         sendMessage = vi.fn((message: Message) =>
             message.type === 'getProxyInfo' ? proxyInfo : Promise.resolve(OK_RESPONSE)
         );
@@ -81,59 +71,14 @@ describe('ConnectionContext session check on open', () => {
     function getRequests() {
         return sendMessage.mock.calls
             .map(([message]) => message as Message)
-            .filter(message => message.type === 'fetch' || message.type === 'proxyFetch');
+            .filter(message => message.type === 'fetch');
     }
 
-    it('CC-U-001: goes through the proxy when the lookup says connected', async () => {
+    it('CC-U-001: is sent without waiting for the proxy status', async () => {
         // Test
         await openPage();
-        const beforeStatus = getRequests();
-        answerProxyInfo({ success: true, connected: true });
-        await advance(0);
 
         // Asserts
-        expect(beforeStatus).toEqual([]);
-        expect(getRequests()).toEqual([
-            expect.objectContaining({ type: 'proxyFetch', url: SESSION_CHECK_URL }),
-        ]);
-    });
-
-    it('CC-U-002: goes through the extension when the lookup says disconnected', async () => {
-        // Test
-        await openPage();
-        const beforeStatus = getRequests();
-        answerProxyInfo({ success: true, connected: false });
-        await advance(0);
-
-        // Asserts
-        expect(beforeStatus).toEqual([]);
-        expect(getRequests()).toEqual([
-            expect.objectContaining({ type: 'fetch', url: SESSION_CHECK_URL }),
-        ]);
-    });
-
-    it('CC-U-003: goes through the extension when the lookup fails', async () => {
-        // Test
-        await openPage();
-        const beforeStatus = getRequests();
-        failProxyInfo(new Error('Could not establish connection'));
-        await advance(0);
-
-        // Asserts
-        expect(beforeStatus).toEqual([]);
-        expect(getRequests()).toEqual([
-            expect.objectContaining({ type: 'fetch', url: SESSION_CHECK_URL }),
-        ]);
-    });
-
-    it('CC-U-004: is made after a limit when the lookup never answers', async () => {
-        // Test
-        await openPage();
-        const beforeLimit = getRequests();
-        await advance(PAST_WAIT_LIMIT_MS);
-
-        // Asserts
-        expect(beforeLimit).toEqual([]);
         expect(getRequests()).toEqual([
             expect.objectContaining({ type: 'fetch', url: SESSION_CHECK_URL }),
         ]);

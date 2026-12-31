@@ -1,16 +1,18 @@
 // Execute section — import button, results, and downloads
 import { useCallback } from 'react';
+import { getPlatform } from '../../platform';
 import { downloadCsv } from '../../lib/csv-utils';
 import { OPERATION_LABELS } from './operations';
-import type { BulkIngestOperation, BulkIngestResults } from '../../types/salesforce';
+import { describeOutcome } from './outcome';
+import type { BulkIngestOperation, DataImportOutcome } from '../../types/salesforce';
 import styles from './DataImportTab.module.css';
 
 interface ExecuteSectionProps {
     operation: BulkIngestOperation;
     rowCount: number;
     isReadyToExecute: boolean;
-    jobPhase: 'idle' | 'running' | 'complete' | 'failed';
-    jobResult: BulkIngestResults | null;
+    jobPhase: 'idle' | 'running' | 'finished' | 'failed';
+    jobResult: DataImportOutcome | null;
     error: string | null;
     objectName: string | null;
     onExecute: () => void;
@@ -30,15 +32,12 @@ export function ExecuteSection({
 }: ExecuteSectionProps) {
     const operationLabel = OPERATION_LABELS[operation];
 
-    const handleExecute = useCallback(() => {
+    const handleExecute = useCallback(async () => {
         const label = objectName ?? 'records';
-        if (
-            !confirm(
-                `${operationLabel} ${rowCount.toLocaleString()} ${label} records? This cannot be undone.`
-            )
-        ) {
-            return;
-        }
+        const isConfirmed = await getPlatform().confirm(
+            `${operationLabel} ${rowCount.toLocaleString()} ${label} records? This cannot be undone.`
+        );
+        if (!isConfirmed) return;
         onExecute();
     }, [onExecute, rowCount, objectName, operationLabel]);
 
@@ -81,7 +80,17 @@ export function ExecuteSection({
                 {error && <div className={styles.errorBanner}>{error}</div>}
 
                 {jobResult && (
-                    <div className={styles.results}>
+                    <div className={styles.results} data-testid="data-import-results">
+                        <div className={styles.resultHeadline}>{describeOutcome(jobResult)}</div>
+
+                        {jobResult.problems.length > 0 && (
+                            <div className={`${styles.errorBanner} ${styles.problems}`}>
+                                {jobResult.problems.map((problem, i) => (
+                                    <div key={i}>{problem}</div>
+                                ))}
+                            </div>
+                        )}
+
                         <div className={styles.resultSummary}>
                             {jobResult.successCount > 0 && (
                                 <span className={styles.resultSuccess}>
@@ -98,7 +107,24 @@ export function ExecuteSection({
                                     ○ {jobResult.unprocessedCount.toLocaleString()} unprocessed
                                 </span>
                             )}
+                            {jobResult.notSentCount > 0 && (
+                                <span className={styles.resultUnprocessed}>
+                                    – {jobResult.notSentCount.toLocaleString()} not sent
+                                </span>
+                            )}
+                            {jobResult.unknownCount > 0 && (
+                                <span className={styles.resultFailure}>
+                                    ? {jobResult.unknownCount.toLocaleString()} with no result
+                                </span>
+                            )}
                         </div>
+
+                        {jobResult.unknownCount > 0 && (
+                            <p className={styles.resultNote}>
+                                Rows with no result may or may not be in the org. Check Salesforce
+                                before you import them again.
+                            </p>
+                        )}
 
                         <div className={styles.downloadButtons}>
                             {jobResult.successCount > 0 && jobResult.successCsv && (

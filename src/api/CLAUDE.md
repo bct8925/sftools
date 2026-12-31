@@ -11,8 +11,9 @@ The `api/` directory contains all Salesforce REST API operations, request routin
 ```
 api/
 ├── salesforce-request.ts  # Authenticated REST wrapper
+├── connection-run.ts      # Keeps work with several steps on one Connection
 ├── salesforce.ts          # High-level API operations
-├── fetch.ts               # Smart routing (proxy vs extension)
+├── fetch.ts               # Requests from a page to Salesforce
 ├── bulk-query.ts          # Bulk API v2 query export
 ├── debug-logs.ts          # Trace flags & debug logs
 ├── streaming.ts           # Streaming channel discovery
@@ -54,7 +55,7 @@ interface SalesforceRequestOptions {
 #### Features
 
 - Automatic auth header injection via `getAccessToken()`
-- Smart routing via `smartFetch()` (proxy or extension fetch)
+- Requests through `smartFetch()`; the service worker picks the route
 - Error response parsing with typed errors
 - CORS error detection and modal triggering
 - Auth expiration handling (triggers `triggerAuthExpired` on 401)
@@ -107,20 +108,37 @@ try {
 // Other errors throw with Salesforce error message
 ```
 
-### fetch.ts - Smart Fetch Routing
+### connection-run.ts - One Connection for a Whole Run
 
-Routes requests through proxy when available, otherwise uses extension fetch.
+Work with several steps must not follow an org switch. Create one `ConnectionRun` when the work
+starts and pass it to every step:
 
 ```typescript
-import {
-  smartFetch,
-  extensionFetch,
-  proxyFetch,
-  isProxyConnected,
-  checkProxyStatus,
-  type FetchOptions,
-  type FetchResponse,
-} from '../api/fetch';
+const run = new ConnectionRun();
+const userId = await getCurrentUserId(run);
+await ensureTraceFlag(userId, run);
+```
+
+- Once the user switches org, every step throws `ConnectionSwitchedError`, even after switching back.
+  Its message is written for the user. A token refresh is not a switch.
+- A request made without a run is a run of one: an answer arriving after a switch is thrown away.
+- Use `run.connectionId`, never `getActiveConnectionId()`, for anything cached or stored mid-run.
+- A stopped read leaves no trace under the new org: check `isStoppedRead(error)` first in a
+  catch, and don't touch the loading state the new org's load now owns (`run.isStopped`).
+  Only work that changes data tells the user to check the old org. Any non-GET marks a run;
+  pass `{ changesData: true }` when such work starts with a read or is a GET (Apex).
+- `run.signal` aborts at the moment of the switch, for work that waits or cancels by signal.
+- `run.forCleanup()` still reaches the run's own org, to abort a Bulk Job it created. A request
+  that creates something to undo needs `keepLateAnswer: true` so its id isn't thrown away.
+
+### fetch.ts - Requests to Salesforce
+
+A page sends one kind of request and does not know the route.
+
+```typescript
+import { smartFetch, type FetchOptions, type FetchResponse } from '../api/fetch';
+
+const response = await smartFetch(url, options);
 ```
 
 #### Fetch Response Interface
@@ -134,53 +152,20 @@ interface FetchResponse {
   error?: string;
   authExpired?: boolean;
   connectionId?: string;
+  headers?: Record<string, string>;
+  maybeSent?: boolean; // may have reached Salesforce: never send it again automatically
 }
 ```
 
-#### Functions
+#### Routing
 
-```typescript
-// Smart routing - use this for all Salesforce requests
-const response = await smartFetch(url, options);
-// Automatically routes to proxy if connected, otherwise extension fetch
+| Where | Route |
+|-------|-------|
+| Chrome | `fetch` message; the service worker uses the proxy when connected, else fetches directly (see [background](../background/CLAUDE.md#request-routing)) |
+| VS Code | `fetch` message; the extension host fetches directly |
+| Headless test mode (`chrome.runtime.id === 'test-extension-id'`) | `fetch` in the page (MockRouter intercepts) |
 
-// Force extension fetch (bypasses proxy)
-const response = await extensionFetch(url, options);
-
-// Force proxy fetch (requires proxy connection)
-const response = await proxyFetch(url, options);
-
-// Check proxy status (synchronous)
-if (isProxyConnected()) {
-  // Proxy features available (streaming, CORS bypass)
-}
-
-// Check proxy status (async, pings proxy)
-const connected = await checkProxyStatus();
-```
-
-#### Routing Logic
-
-```typescript
-// In real extension context, once the proxy status is known
-if (isProxyConnected()) {
-  return proxyFetch(url, options); // Via native messaging
-} else {
-  return extensionFetch(url, options); // Via background service worker
-}
-
-// In headless test mode (chrome.runtime.id === 'test-extension-id')
-return directFetch(url, options); // Direct fetch (MockRouter intercepts)
-```
-
-#### Requests While the Page Opens
-
-A page learns whether the proxy is connected from `ProxyProvider`'s `getProxyInfo` lookup, which takes a moment. Until it answers, `smartFetch` holds every request, so callers never wait themselves. If the service worker doesn't answer, all held requests go by extension fetch after one shared limit of 2 seconds.
-
-- `ProxyProvider` releases the requests through `settleProxyStatus(connected)`.
-- A page without a `ProxyProvider` must call `settleProxyStatus(false)` before its first request, or that request waits the full 2 seconds (see `src/pages/callback/callback.ts`).
-- A held request keeps the connection that was active when it was made, even if the user switches orgs during the wait.
-- VS Code and headless test mode never wait.
+A request keeps the connection that was active when it was made, even if the user switches orgs while it waits.
 
 ### salesforce.ts - High-Level API Operations
 
@@ -646,12 +631,12 @@ const response = await fetch(url, {
 ### Use smartFetch for Automatic Routing
 
 ```typescript
-// GOOD - use smartFetch for automatic proxy routing
+// GOOD - the host picks the route
 import { smartFetch } from '../api/fetch';
 const response = await smartFetch(url, options);
 
-// BAD - don't hard-code proxy or extension fetch
-const response = await extensionFetch(url, options); // Misses proxy optimization
+// BAD - calling Salesforce from the page skips the proxy, DPoP proofs and token refresh
+const response = await fetch(url, options);
 ```
 
 ### Type Query Results
@@ -750,7 +735,7 @@ try {
 |------|---------|-------------|
 | `salesforce-request.ts` | Authenticated REST wrapper | `salesforceRequest` |
 | `salesforce.ts` | High-level API operations | `executeQueryWithColumns`, `getObjectDescribe`, `executeAnonymousApex`, `updateRecord` |
-| `fetch.ts` | Smart routing | `smartFetch`, `extensionFetch`, `proxyFetch`, `isProxyConnected`, `checkProxyStatus` |
+| `fetch.ts` | Requests to Salesforce | `smartFetch` |
 | `bulk-query.ts` | Bulk API v2 query export | `createBulkQueryJob`, `executeBulkQueryExport` |
 | `debug-logs.ts` | Trace flags & debug logs | `ensureTraceFlag`, `getDebugLogStats`, `deleteDebugLogs`, `getDebugLogsSince`, `getLogBody` |
 | `streaming.ts` | Streaming channel discovery | `getAllStreamingChannels`, `publishPlatformEvent` |

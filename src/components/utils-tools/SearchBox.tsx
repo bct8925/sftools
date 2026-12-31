@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { escapeHtml } from '../../lib/text-utils';
 import styles from './SearchBox.module.css';
+import { isStoppedRead } from '../../api/connection-run';
 
 export interface SearchBoxRenderData {
     id: string;
@@ -93,6 +94,7 @@ export function SearchBox({
                     setResults(items);
                     setIsDropdownVisible(true);
                 } catch (error) {
+                    if (isStoppedRead(error)) return;
                     console.error('Search error:', error);
                     setResults([]);
                     setIsDropdownVisible(false);

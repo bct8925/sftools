@@ -98,6 +98,10 @@ Response (stdout)
 | `getTopic` | grpc.js | Get Pub/Sub topic metadata |
 | `getSchema` | grpc.js | Get Avro schema for event decoding |
 
+### REST Answers
+
+`rest` answers `{ success, status, statusText, headers, data }`, or `{ success: false, error }` with no `status` when there is no HTTP response. The extension treats the latter as `maybeSent` and never resends it, unless it also has `notSent: true`: the request certainly never reached the server, so the extension sends it directly. Set `notSent` only before `fetch` is called, or for errors that can only happen before any byte is sent (`isNeverConnected` in `rest.js`). When in doubt, leave it off.
+
 ### Protocol Routing
 
 The protocol router (`protocols/router.js`) determines which protocol to use:

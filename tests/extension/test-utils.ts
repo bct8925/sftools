@@ -13,6 +13,9 @@ import { ApexTabPage } from '../browser/pages/apex-tab.page';
 import { RecordPage } from '../browser/pages/record.page';
 import { RestApiTabPage } from '../browser/pages/rest-api-tab.page';
 import { SettingsTabPage } from '../browser/pages/settings-tab.page';
+import { DataImportTabPage } from '../browser/pages/data-import-tab.page';
+import { DebugLogsTabPage } from '../browser/pages/debug-logs-tab.page';
+import { EventsTabPage } from '../browser/pages/events-tab.page';
 
 /**
  * Page objects shared with the frontend suite. Not imported from
@@ -25,6 +28,9 @@ export function createPageObjects(page: Page) {
         recordPage: new RecordPage(page),
         restApiTab: new RestApiTabPage(page),
         settingsTab: new SettingsTabPage(page),
+        dataImportTab: new DataImportTabPage(page),
+        debugLogsTab: new DebugLogsTabPage(page),
+        eventsTab: new EventsTabPage(page),
     };
 }
 

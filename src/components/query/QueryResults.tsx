@@ -8,6 +8,8 @@ interface QueryResultsProps {
     activeTab: QueryTabState | null;
     /** Whether editing mode is enabled */
     editingEnabled: boolean;
+    /** Whether the rows can't be changed or added to */
+    isReadOnly: boolean;
     /** Called when a field value is modified */
     onFieldChange: (
         recordId: string,
@@ -38,6 +40,7 @@ interface QueryResultsProps {
 export function QueryResults({
     activeTab,
     editingEnabled,
+    isReadOnly,
     onFieldChange,
     filterText,
     onLoadMore,
@@ -92,7 +95,7 @@ export function QueryResults({
     const isEditMode = editingEnabled && activeTab.isEditable;
     const showingCount = activeTab.records.length;
     const totalCount = activeTab.totalSize;
-    const hasMore = !activeTab.done && activeTab.nextRecordsUrl;
+    const hasMore = !isReadOnly && !activeTab.done && activeTab.nextRecordsUrl;
 
     return (
         <>
@@ -104,6 +107,7 @@ export function QueryResults({
                     fieldDescribe={activeTab.fieldDescribe}
                     modifiedRecords={activeTab.modifiedRecords}
                     isEditMode={isEditMode}
+                    isReadOnly={isReadOnly}
                     onFieldChange={onFieldChange}
                     filterText={filterText}
                     instanceUrl={instanceUrl}

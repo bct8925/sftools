@@ -124,6 +124,20 @@ describe('native-messaging', () => {
             expect(result.error).toBe('Bad version');
         });
 
+        it('says the proxy may not be installed when it goes away before answering', async () => {
+            // Setup
+            const promise = mod.connectNative();
+
+            // Test
+            mockPort.simulateDisconnect();
+
+            // Asserts
+            expect(await promise).toEqual({
+                success: false,
+                error: 'Could not connect to the local proxy. Check that it is installed.',
+            });
+        });
+
         it('returns failure when connectNative throws', async () => {
             (chrome.runtime as Record<string, unknown>).connectNative = vi.fn(() => {
                 throw new Error('Host not found');
@@ -137,24 +151,6 @@ describe('native-messaging', () => {
 
             expect(result.success).toBe(false);
             expect(result.error).toBe('Host not found');
-        });
-
-        it('stores proxyConnected in chrome storage', async () => {
-            const promise = mod.connectNative();
-            await vi.waitFor(() => {
-                expect(mockPort.port.postMessage).toHaveBeenCalled();
-            });
-            const initId = mockPort.port.postMessage.mock.calls[0][0].id;
-            mockPort.simulateMessage({
-                id: initId,
-                success: true,
-                version: '1.0.0',
-                httpPort: 8000,
-            });
-            await promise;
-
-            const data = chromeMock._getStorageData();
-            expect(data.proxyConnected).toBe(true);
         });
     });
 
@@ -185,15 +181,17 @@ describe('native-messaging', () => {
             expect(mockPort.port.disconnect).toHaveBeenCalled();
             expect(mod.isProxyConnected()).toBe(false);
         });
-
-        it('sets proxyConnected false in storage', async () => {
+        it('rejects a request that is still waiting for its answer', async () => {
+            // Setup
             await connectHelper();
+            const promise = mod.sendProxyRequest({ type: 'fetch', url: 'https://example.com' });
+
+            // Test
             mod.disconnectNative();
 
-            const data = chromeMock._getStorageData();
-            expect(data.proxyConnected).toBe(false);
+            // Asserts
+            await expect(promise).rejects.toThrow('The proxy disconnected before answering');
         });
-
         it('does nothing when not connected', () => {
             mod.disconnectNative(); // should not throw
             expect(mockPort.port.disconnect).not.toHaveBeenCalled();
@@ -274,7 +272,7 @@ describe('native-messaging', () => {
 
             vi.advanceTimersByTime(30000);
 
-            await expect(promise).rejects.toThrow('Request timeout');
+            await expect(promise).rejects.toThrow('The request timed out after 30 seconds');
 
             vi.useRealTimers();
         });
@@ -339,7 +337,7 @@ describe('native-messaging', () => {
 
             mockPort.simulateDisconnect();
 
-            await expect(promise).rejects.toThrow('Native host disconnected');
+            await expect(promise).rejects.toThrow('The proxy disconnected before answering');
         });
 
         it('resets connection state', async () => {

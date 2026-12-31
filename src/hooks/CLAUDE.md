@@ -11,7 +11,9 @@ This directory contains **shared React hooks** used across multiple components i
 ```
 hooks/
 ├── useFilteredResults.ts  # Debounced text filtering state
-└── useStatusBadge.ts      # Status badge state management
+├── useStatusBadge.ts      # Status badge state management
+├── useSubscription.ts     # Life of one streaming Subscription
+└── useUnsavedChanges.ts   # Tools report unsaved changes before a Connection switch
 ```
 
 ## Available Hooks
@@ -23,6 +25,14 @@ Hook for managing filtered results with debounced input. Provides filter state a
 ### useStatusBadge
 
 Shared hook for status badge state management. Works with the `StatusBadge` component.
+
+### useUnsavedChanges
+
+`useUnsavedChanges(toolName, hasUnsavedChanges)` makes a switch of Active Connection ask first. Report only changes that belong to the Active Connection. A Tool that keeps data from a Connection must also refuse to write it to another one, because removal and lost sessions change the Connection without asking.
+
+### useSubscription
+
+The only code that sends `subscribe` and `unsubscribe`. It closes the Subscription when the Active Connection changes or the component unmounts, and reports a stream that drops or never opens through `onDrop`. Tools decide what an event means; they never listen for `stream*` messages themselves.
 
 ## Adding Custom Hooks
 

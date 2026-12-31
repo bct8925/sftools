@@ -5,6 +5,7 @@ import type { SalesforceConnection, SessionType, TokenType } from '../types/sale
 import { debugInfo } from '../lib/debug';
 import { isExpired } from '../lib/date-utils';
 import { getPlatform, storage } from '../platform';
+import { changeConnection, changeConnections } from './connection-store';
 
 // --- Types ---
 
@@ -63,6 +64,8 @@ let ACCESS_TOKEN = '';
 let TOKEN_TYPE: TokenType = 'Bearer';
 let INSTANCE_URL = '';
 let ACTIVE_CONNECTION_ID: string | null = null;
+let ACTIVE_CONNECTION_LABEL = '';
+let CONNECTION_SWITCH = new AbortController();
 let authExpiredCallback: AuthExpiredCallback | null = null;
 
 export function getAccessToken(): string {
@@ -146,11 +149,26 @@ export function getActiveConnectionId(): string | null {
     return ACTIVE_CONNECTION_ID;
 }
 
+export function getActiveConnectionLabel(): string {
+    return ACTIVE_CONNECTION_LABEL;
+}
+
+/**
+ * A signal that aborts when this instance leaves the Connection that is active now.
+ * A token refresh doesn't count.
+ */
+export function getConnectionSwitchSignal(): AbortSignal {
+    return CONNECTION_SWITCH.signal;
+}
+
 /**
  * Set the active connection for this sftools instance
  * Updates module-level ACCESS_TOKEN and INSTANCE_URL
  */
 export function setActiveConnection(connection: SalesforceConnection | null): void {
+    const isSwitch = (connection?.id ?? null) !== ACTIVE_CONNECTION_ID;
+    ACTIVE_CONNECTION_LABEL = connection?.label ?? '';
+
     if (connection) {
         ACCESS_TOKEN = connection.accessToken;
         TOKEN_TYPE = connection.tokenType ?? 'Bearer';
@@ -161,6 +179,13 @@ export function setActiveConnection(connection: SalesforceConnection | null): vo
         TOKEN_TYPE = 'Bearer';
         INSTANCE_URL = '';
         ACTIVE_CONNECTION_ID = null;
+    }
+
+    // Last, so that whoever listens already sees the new Connection
+    if (isSwitch) {
+        const left = CONNECTION_SWITCH;
+        CONNECTION_SWITCH = new AbortController();
+        left.abort();
     }
 }
 
@@ -173,18 +198,9 @@ export async function loadConnections(): Promise<SalesforceConnection[]> {
 }
 
 /**
- * Save connections array to storage
- */
-export async function saveConnections(connections: SalesforceConnection[]): Promise<void> {
-    await storage.set({ connections });
-}
-
-/**
  * Add a new connection to storage
  */
 export async function addConnection(connectionData: ConnectionData): Promise<SalesforceConnection> {
-    const connections = await loadConnections();
-
     // Use provided label, or username if available, otherwise fall back to hostname
     let defaultLabel = new URL(connectionData.instanceUrl).hostname;
     if (connectionData.username) {
@@ -204,8 +220,7 @@ export async function addConnection(connectionData: ConnectionData): Promise<Sal
         createdAt: Date.now(),
         lastUsedAt: Date.now(),
     };
-    connections.push(newConnection);
-    await saveConnections(connections);
+    await changeConnections(saved => [...(saved ?? []), newConnection]);
     return newConnection;
 }
 
@@ -216,14 +231,11 @@ export async function updateConnection(
     connectionId: string,
     updates: Partial<SalesforceConnection>
 ): Promise<SalesforceConnection | null> {
-    const connections = await loadConnections();
-    const index = connections.findIndex(c => c.id === connectionId);
-    if (index !== -1) {
-        connections[index] = { ...connections[index], ...updates, lastUsedAt: Date.now() };
-        await saveConnections(connections);
-        return connections[index];
-    }
-    return null;
+    return changeConnection(connectionId, saved => ({
+        ...saved,
+        ...updates,
+        lastUsedAt: Date.now(),
+    }));
 }
 
 /**
@@ -231,9 +243,7 @@ export async function updateConnection(
  * Also cleans up the connection's describe cache
  */
 export async function removeConnection(connectionId: string): Promise<void> {
-    const connections = await loadConnections();
-    const filtered = connections.filter(c => c.id !== connectionId);
-    await saveConnections(filtered);
+    await changeConnections(saved => (saved ?? []).filter(c => c.id !== connectionId));
 
     // Clean up the connection's describe cache
     await storage.remove(`describeCache_${connectionId}`);
@@ -249,35 +259,8 @@ export async function findConnectionByInstance(
     return connections.find(c => c.instanceUrl === instanceUrl);
 }
 
-/**
- * Migrate from single-connection storage to multi-connection format
- * Should be called once on app initialization
- */
-export async function migrateFromSingleConnection(): Promise<boolean> {
-    // Connections in VS Code come from the sf CLI; there is nothing to migrate
-    if (!getPlatform().capabilities.manageConnections) return false;
-
-    const data = await storage.get([
-        'connections',
-        STORAGE_KEYS.ACCESS_TOKEN,
-        STORAGE_KEYS.INSTANCE_URL,
-        STORAGE_KEYS.REFRESH_TOKEN,
-        STORAGE_KEYS.LOGIN_DOMAIN,
-    ]);
-
-    // Already migrated or fresh install
-    if (data.connections !== undefined) {
-        return false;
-    }
-
-    // No existing auth to migrate
-    if (!data[STORAGE_KEYS.ACCESS_TOKEN] || !data[STORAGE_KEYS.INSTANCE_URL]) {
-        await storage.set({ connections: [] });
-        return false;
-    }
-
-    // Migrate single connection to array
-    const connection: SalesforceConnection = {
+function buildFromSingleConnection(data: Record<string, unknown>): SalesforceConnection {
+    return {
         id: crypto.randomUUID(),
         label: new URL(data[STORAGE_KEYS.INSTANCE_URL] as string).hostname,
         instanceUrl: data[STORAGE_KEYS.INSTANCE_URL] as string,
@@ -288,8 +271,34 @@ export async function migrateFromSingleConnection(): Promise<boolean> {
         createdAt: Date.now(),
         lastUsedAt: Date.now(),
     };
+}
 
-    await storage.set({ connections: [connection] });
+/**
+ * Migrate from single-connection storage to multi-connection format
+ * Should be called once on app initialization
+ */
+export async function migrateFromSingleConnection(): Promise<boolean> {
+    // Connections in VS Code come from the sf CLI; there is nothing to migrate
+    if (!getPlatform().capabilities.manageConnections) return false;
+
+    const data = await storage.get([
+        STORAGE_KEYS.ACCESS_TOKEN,
+        STORAGE_KEYS.INSTANCE_URL,
+        STORAGE_KEYS.REFRESH_TOKEN,
+        STORAGE_KEYS.LOGIN_DOMAIN,
+    ]);
+    const hasSingleConnection =
+        !!data[STORAGE_KEYS.ACCESS_TOKEN] && !!data[STORAGE_KEYS.INSTANCE_URL];
+
+    let migrated = false;
+    await changeConnections(saved => {
+        // Already migrated (perhaps by another page just now)
+        if (saved !== undefined) return null;
+
+        migrated = hasSingleConnection;
+        return hasSingleConnection ? [buildFromSingleConnection(data)] : [];
+    });
+    if (!migrated) return false;
 
     // Clean up old keys
     await storage.remove([
@@ -409,7 +418,7 @@ export async function clearCustomConnectedApp(): Promise<void> {
 export async function migrateCustomConnectedApp(): Promise<boolean> {
     if (!getPlatform().capabilities.manageConnections) return false;
 
-    const data = await storage.get(['customConnectedApp', 'connections', 'customAppMigrated']);
+    const data = await storage.get(['customConnectedApp', 'customAppMigrated']);
 
     // Already migrated or no custom app to migrate
     const customApp = data.customConnectedApp as CustomConnectedApp | undefined;
@@ -418,20 +427,17 @@ export async function migrateCustomConnectedApp(): Promise<boolean> {
     }
 
     const customClientId = customApp.clientId;
-    const connections = (data.connections as SalesforceConnection[]) || [];
+    // Apply custom clientId to all existing connections that don't have one
+    const applied =
+        !!customClientId &&
+        (await changeConnections(saved =>
+            saved?.length
+                ? saved.map(conn => ({ ...conn, clientId: conn.clientId || customClientId }))
+                : null
+        ));
 
-    if (connections.length > 0 && customClientId) {
-        // Apply custom clientId to all existing connections that don't have one
-        const updatedConnections = connections.map(conn => ({
-            ...conn,
-            clientId: conn.clientId || customClientId,
-        }));
-
-        await storage.set({
-            connections: updatedConnections,
-            customAppMigrated: true,
-        });
-
+    if (applied) {
+        await storage.set({ customAppMigrated: true });
         debugInfo('Migrated global customConnectedApp to per-connection clientIds');
     }
 

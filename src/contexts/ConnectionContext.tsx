@@ -20,7 +20,8 @@ import {
     isAuthenticated as checkAuth,
     type ConnectionData,
 } from '../auth/auth';
-import { storage } from '../platform';
+import { getPlatform, storage } from '../platform';
+import { getToolsWithUnsavedChanges } from '../hooks/useUnsavedChanges';
 
 interface ConnectionContextType {
     connections: SalesforceConnection[];
@@ -47,6 +48,13 @@ export function pickInitialConnection(
     const defaultConnection = connections.find(c => c.isDefault);
     if (defaultConnection) return defaultConnection;
     return [...connections].sort((a, b) => (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0))[0];
+}
+
+function confirmLeavingUnsavedChanges(tools: string[]): Promise<boolean> {
+    return getPlatform().confirm(
+        `You have unsaved changes in ${tools.join(', ')}. ` +
+            "They can't be saved while another Connection is active. Switch anyway?"
+    );
 }
 
 interface ConnectionProviderProps {
@@ -97,7 +105,14 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
         });
     }, [refreshConnections]);
 
+    // Every switch the user makes comes through here. Disconnecting (null) is not asked about:
+    // it follows a removal, which has its own prompt, or a lost session.
     const setActiveConnection = useCallback(async (conn: SalesforceConnection | null) => {
+        const tools = getToolsWithUnsavedChanges();
+        const mustAsk = conn && conn.id !== getActiveConnectionId() && tools.length > 0;
+        // With nothing to ask, switch at once: no request may slip in before it
+        if (mustAsk && !(await confirmLeavingUnsavedChanges(tools))) return;
+
         setActiveConn(conn);
         setActiveConnectionState(conn);
         // Update lastUsedAt timestamp when switching connections

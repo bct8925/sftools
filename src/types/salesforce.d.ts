@@ -190,6 +190,20 @@ export interface BulkIngestResults {
     unprocessedCount: number;
 }
 
+export type DataImportStatus = 'complete' | 'partly-complete' | 'cancelled' | 'failed';
+
+/** How a Data Import ended, with the results collected up to then */
+export interface DataImportOutcome extends BulkIngestResults {
+    status: DataImportStatus;
+    jobCount: number;
+    finishedJobCount: number;
+    /** Rows Salesforce was never asked to process */
+    notSentCount: number;
+    /** Rows sent for processing that no result file accounts for */
+    unknownCount: number;
+    problems: string[];
+}
+
 export interface ColumnMapping {
     csvHeader: string;
     csvIndex: number;

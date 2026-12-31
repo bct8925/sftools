@@ -5,11 +5,12 @@ import { EventPublisher } from './EventPublisher';
 import { CollapseChevron } from '../collapse-chevron/CollapseChevron';
 import { useConnection } from '../../contexts/ConnectionContext';
 import { useProxy } from '../../contexts/ProxyContext';
+import { useToast } from '../../contexts/ToastContext';
+import { useSubscription, type SubscriptionEvent } from '../../hooks/useSubscription';
 import { getAllStreamingChannels } from '../../api/salesforce';
 import { ButtonIcon } from '../button-icon/ButtonIcon';
 import { Modal } from '../modal/Modal';
 import { EventsSettingsModal } from './EventsSettingsModal';
-import { useStreamSubscription } from './useStreamSubscription';
 import { DPOP_STREAMING_UNSUPPORTED, supportsStreaming } from '../../lib/streaming-support';
 import styles from './EventsTab.module.css';
 
@@ -80,6 +81,13 @@ const formatTime = (isoString: string): string => {
     });
 };
 
+const NO_CHANNELS: StreamingChannels = {
+    platformEvents: [],
+    standardEvents: [],
+    pushTopics: [],
+    systemTopics: [],
+};
+
 const MAX_EVENTS = 100;
 const MAX_SYSTEM_EVENTS = 50;
 
@@ -90,6 +98,7 @@ export function EventsTab() {
     const { isAuthenticated, activeConnection } = useConnection();
     const { isConnected: isProxyConnected } = useProxy();
     const isStreamingSupported = supportsStreaming(activeConnection);
+    const toast = useToast();
 
     const streamEditorRef = useRef<CodeEditorRef>(null);
 
@@ -99,13 +108,7 @@ export function EventsTab() {
     const [openedEventIds, setOpenedEventIds] = useState<Set<string>>(() => new Set());
 
     // Channel data
-    const [channels, setChannels] = useState<StreamingChannels>({
-        platformEvents: [],
-        standardEvents: [],
-        pushTopics: [],
-        systemTopics: [],
-    });
-    const [channelsLoaded, setChannelsLoaded] = useState(false);
+    const [channels, setChannels] = useState<StreamingChannels>(NO_CHANNELS);
 
     // Subscription state
     const [selectedChannel, setSelectedChannel] = useState('');
@@ -119,18 +122,9 @@ export function EventsTab() {
     const [isStreamingCollapsed, setIsStreamingCollapsed] = useState(false);
     const handleToggleStreaming = useCallback(() => setIsStreamingCollapsed(prev => !prev), []);
 
-    // Handle event received from subscription
+    // Add a row to the event table
     const handleEventReceived = useCallback(
-        (
-            eventData: {
-                channel?: string;
-                protocol?: string;
-                replayId?: number | string;
-                payload?: unknown;
-                error?: string;
-            },
-            isSystemMessage: boolean
-        ) => {
+        (eventData: SubscriptionEvent, isSystemMessage: boolean) => {
             const timestamp = new Date().toISOString();
             const id = generateEventId();
 
@@ -177,6 +171,65 @@ export function EventsTab() {
         [selectedChannel]
     );
 
+    const addSystemMessage = useCallback(
+        (message: string) => handleEventReceived({ payload: { message } }, true),
+        [handleEventReceived]
+    );
+
+    const reportProblem = useCallback(
+        (toastText: string, error: string) => {
+            toast.show(toastText, 'error');
+            handleEventReceived({ error }, true);
+        },
+        [toast, handleEventReceived]
+    );
+
+    const { status, open, close } = useSubscription({
+        onOpen: ({ channel, replayPreset }) =>
+            addSystemMessage(`Subscribed to ${channel} (replay: ${replayPreset})`),
+        onEvent: eventData => handleEventReceived(eventData, false),
+        onDrop: reason => reportProblem('Stream error', reason),
+    });
+    const isSubscribed = status !== 'closed';
+
+    const toggleSubscription = useCallback(() => {
+        if (isSubscribed) {
+            close();
+            addSystemMessage('Unsubscribed');
+            return;
+        }
+
+        if (!isStreamingSupported) {
+            reportProblem('Streaming unavailable', DPOP_STREAMING_UNSUPPORTED);
+            return;
+        }
+
+        if (!isProxyConnected) {
+            reportProblem(
+                'Proxy required',
+                'Streaming requires the local proxy. Open Settings to connect.'
+            );
+            return;
+        }
+
+        open({
+            channel: selectedChannel,
+            replayPreset,
+            replayId: replayPreset === 'CUSTOM' ? replayId : undefined,
+        });
+    }, [
+        isSubscribed,
+        isStreamingSupported,
+        isProxyConnected,
+        selectedChannel,
+        replayPreset,
+        replayId,
+        open,
+        close,
+        addSystemMessage,
+        reportProblem,
+    ]);
+
     // Open event in Monaco editor
     const handleOpenEvent = useCallback((event: StreamEvent) => {
         const formatted = JSON.stringify(event.payload, null, 2);
@@ -193,65 +246,34 @@ export function EventsTab() {
         streamEditorRef.current?.setValue('// Click Open on any event to view details\n');
     }, []);
 
-    // Load channels from API
-    const loadChannels = useCallback(async () => {
-        if (!isAuthenticated) {
-            setChannels({
-                platformEvents: [],
-                standardEvents: [],
-                pushTopics: [],
-                systemTopics: [],
-            });
-            return;
-        }
-
-        try {
-            const channelData = await getAllStreamingChannels();
-            setChannels(channelData);
-        } catch (err) {
-            console.error('Error loading streaming channels:', err);
-        }
-    }, [isAuthenticated]);
-
-    // Stream subscription hook
-    const { isSubscribed, toggleSubscription, handleDisconnect } = useStreamSubscription({
-        selectedChannel,
-        replayPreset,
-        replayId,
-        isAuthenticated,
-        isProxyConnected,
-        isStreamingSupported,
-        onEventReceived: handleEventReceived,
-    });
-
-    // Handle connection change - reload channels for new org
+    // A new Active Connection means a new org: start over with its Channels
     useEffect(() => {
-        const handleConnectionChange = async () => {
-            // Unsubscribe from current channel if subscribed
-            await handleDisconnect();
+        let isStale = false;
 
-            // Clear events, stream and reload channels
-            setEvents([]);
-            setSelectedEventId(null);
-            setOpenedEventIds(new Set());
-            streamEditorRef.current?.setValue('// Subscribe to a channel to see events here\n');
-            setChannelsLoaded(false);
-            if (isAuthenticated) {
-                await loadChannels();
-                setChannelsLoaded(true);
+        const loadChannels = async () => {
+            try {
+                const channelData = await getAllStreamingChannels();
+                if (!isStale) {
+                    setChannels(channelData);
+                }
+            } catch (err) {
+                console.error('Error loading streaming channels:', err);
             }
         };
 
-        handleConnectionChange();
-    }, [activeConnection, isAuthenticated, loadChannels, handleDisconnect]);
-
-    // Load channels on mount if authenticated
-    useEffect(() => {
-        if (isAuthenticated && !channelsLoaded) {
+        setEvents([]);
+        setSelectedEventId(null);
+        setOpenedEventIds(new Set());
+        streamEditorRef.current?.setValue('// Subscribe to a channel to see events here\n');
+        setChannels(NO_CHANNELS);
+        if (isAuthenticated) {
             loadChannels();
-            setChannelsLoaded(true);
         }
-    }, [isAuthenticated, channelsLoaded, loadChannels]);
+
+        return () => {
+            isStale = true;
+        };
+    }, [activeConnection?.id, isAuthenticated]);
 
     return (
         <div className={styles.eventsTab} data-testid="events-tab">

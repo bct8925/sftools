@@ -295,7 +295,7 @@ export function RecordPage() {
             const message = err instanceof Error ? err.message : 'Unknown error';
             toast.update(activeToastRef.current!, 'Save Failed', 'error');
             activeToastRef.current = null;
-            alert(`Error saving record: ${message}`);
+            getPlatform().alert(`Error saving record: ${message}`);
         } finally {
             dispatch({ type: 'SET_SAVING', isSaving: false });
         }

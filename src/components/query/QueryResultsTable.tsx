@@ -19,6 +19,8 @@ interface QueryResultsTableProps {
     modifiedRecords: Map<string, Record<string, unknown>>;
     /** Whether edit mode is active */
     isEditMode: boolean;
+    /** Whether edit fields are shown but locked, keeping unsaved values visible */
+    isReadOnly: boolean;
     /** Called when a field value changes */
     onFieldChange: (
         recordId: string,
@@ -50,6 +52,7 @@ export function QueryResultsTable({
     fieldDescribe,
     modifiedRecords,
     isEditMode,
+    isReadOnly,
     onFieldChange,
     filterText,
     instanceUrl,
@@ -202,6 +205,7 @@ export function QueryResultsTable({
                     type="checkbox"
                     className={`${styles.fieldInput} query-field-input`}
                     checked={displayValue === true}
+                    disabled={isReadOnly}
                     onChange={e => handleInputChange(recordId, col.path, e.target.checked, value)}
                     data-testid="query-field-input"
                 />
@@ -213,6 +217,7 @@ export function QueryResultsTable({
                 <select
                     className={`${styles.fieldInput} query-field-input`}
                     value={String(displayValue ?? '')}
+                    disabled={isReadOnly}
                     onChange={e => handleInputChange(recordId, col.path, e.target.value, value)}
                     data-testid="query-field-input"
                 >
@@ -233,6 +238,7 @@ export function QueryResultsTable({
                 type="text"
                 className={`${styles.fieldInput} query-field-input`}
                 value={String(displayValue ?? '')}
+                disabled={isReadOnly}
                 onChange={e => handleInputChange(recordId, col.path, e.target.value, value)}
                 data-testid="query-field-input"
             />

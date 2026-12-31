@@ -37,6 +37,9 @@ vi.mock('../../../src/api/fetch.js', () => ({
 }));
 
 vi.mock('../../../src/auth/auth.js', () => ({
+    getActiveConnectionId: vi.fn(),
+    getActiveConnectionLabel: vi.fn(),
+    getConnectionSwitchSignal: vi.fn(() => new AbortController().signal),
     getAuthorizationHeader: vi.fn(),
     getInstanceUrl: vi.fn(),
 }));
@@ -115,15 +118,18 @@ describe('debug-logs', () => {
             await getDebugLogsSince(sinceISO);
 
             expect(salesforceRequest).toHaveBeenCalledWith(
-                expect.stringContaining('/tooling/query/')
+                expect.stringContaining('/tooling/query/'),
+                expect.anything()
             );
             // Check the query includes the date filter
             expect(salesforceRequest).toHaveBeenCalledWith(
-                expect.stringContaining(encodeURIComponent('StartTime >='))
+                expect.stringContaining(encodeURIComponent('StartTime >=')),
+                expect.anything()
             );
             // Check it orders by StartTime DESC
             expect(salesforceRequest).toHaveBeenCalledWith(
-                expect.stringContaining(encodeURIComponent('ORDER BY StartTime DESC'))
+                expect.stringContaining(encodeURIComponent('ORDER BY StartTime DESC')),
+                expect.anything()
             );
         });
 
@@ -162,7 +168,8 @@ describe('debug-logs', () => {
                     headers: expect.objectContaining({
                         Authorization: 'Bearer test-token',
                     }),
-                })
+                }),
+                undefined
             );
         });
 
@@ -215,7 +222,8 @@ describe('debug-logs', () => {
             expect(result).toBe('TF001');
             expect(salesforceRequest).toHaveBeenCalledTimes(1);
             expect(salesforceRequest).toHaveBeenCalledWith(
-                expect.stringContaining('/tooling/query/')
+                expect.stringContaining('/tooling/query/'),
+                { run: expect.anything() }
             );
         });
 
@@ -369,7 +377,8 @@ describe('debug-logs', () => {
 
             expect(result).toBe(logBody);
             expect(salesforceRequest).toHaveBeenCalledWith(
-                expect.stringContaining('executeAnonymous')
+                expect.stringContaining('executeAnonymous'),
+                { run: expect.anything() }
             );
         });
 

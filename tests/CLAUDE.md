@@ -46,6 +46,7 @@ npm run test:vscode                      # Build the VS Code extension, then run
 npm --prefix vscode run test:run         # Run against the existing build
 VSCODE_TEST_GREP="side bar" npm run test:vscode   # Filter by test title
 npm run test:vscode:live                 # Real sf CLI and real orgs (suite/live.test.ts)
+npm run test:vscode:ui:live              # Playwright clicks through a real VS Code window, real orgs
 ```
 
 ## Directory Structure
@@ -107,7 +108,7 @@ tests/
 │   ├── test-utils.ts         # openApp, openRecord, setupMocks, page objects
 │   ├── live-org.ts           # Live mode: orgs from sf, manifest copy with host access
 │   ├── specs/                # app-shell, query, record, rest-api, settings (mocked)
-│   └── live/                 # SFTOOLS_LIVE=1 only: live-org, org-switch, proxy, sign-in
+│   └── live/                 # SFTOOLS_LIVE=1 only: org switches, proxy, sign-in and more
 │
 └── shared/                   # Shared mock infrastructure
     └── mocks/
@@ -575,8 +576,14 @@ includes `specs/`, so `npm run test:extension` stays offline). `setup.ts` then:
 | X-L-011 | DPoP sign-in opens Salesforce's login page with the code flow (stops there) | none |
 | X-L-012 | Token endpoint blocked: Legacy offer, then the implicit flow (block simulated with a route) | none |
 | X-L-013 | Callback page saves a connection from a real token without waiting for the proxy status | none |
+| X-L-014 | Org switch stops a Data Import, names the org to check, aborts its Bulk Job | Up to 200 Accounts, deleted in `afterEach` |
+| X-L-015 | Org switch stops a debug Apex run and names the org to check | 1 Account and debug setup, deleted in `afterEach` |
+| X-L-016 | Unsaved query edit: Cancel keeps it, OK switches and makes it read-only | 1 Account, deleted in `afterEach` |
+| X-L-017 | A write of over 30 seconds finishes through the proxy and is sent once | 1 Account, deleted in `afterEach` |
+| X-L-018 | Turning the proxy off ends a running request at once, never sent again | 1 Account, deleted in `afterEach` |
+| X-L-019 | Events and Debug Logs report a killed proxy and stream again after a reconnect | Debug setup and logs, deleted in `afterEach` |
 
-The proxy tests (X-L-006..010) need `npm --prefix sftools-proxy ci`. They install the native host only in
+The proxy tests (X-L-006..010, X-L-017..019) need `npm --prefix sftools-proxy ci`. They install the native host only in
 the test's temporary browser profile (`live/native-host.ts`), so your own proxy install isn't touched.
 "Through the proxy" is checked by the browser itself sending no request to Salesforce.
 
@@ -598,6 +605,19 @@ token handling and HTTP are real; the webview-to-host channel is covered by the 
 | VS-L-001 | Org list (connections) shows both orgs, primary is default, tokens stay in the host | none |
 | VS-L-002 | Query on the default org returns real rows from the primary org | none |
 | VS-L-003 | `setDefaultOrg` to the second org (project scope), queries follow it, then back | workspace `.sf/config.json` only (deleted with the workspace) |
+
+### VS Code window live mode (`npm run test:vscode:ui:live`)
+
+`tests/vscode-ui/` starts a real VS Code with Playwright and uses the tools inside its webviews, with the
+page objects from `tests/browser/pages`. VS Code runs with a throwaway profile and workspace. Its
+dialogs are drawn inside the window (`window.dialogStyle: custom`), because Playwright can't click the
+operating system's own dialogs. A VS Code window opens on screen during the run.
+
+| Test | Checks | Changes in the org |
+|------|--------|--------------------|
+| VS-U-001 | Unsaved query edit: Cancel keeps it, OK switches and makes it read-only | 1 Account, deleted in `afterEach` |
+| VS-U-002 | Deleting a query result asks first | 1 Account, deleted by the test |
+| VS-U-003 | A Data Import asks first | 2 Accounts, deleted in `afterEach` |
 
 ### Network
 

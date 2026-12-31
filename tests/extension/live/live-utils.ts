@@ -5,6 +5,7 @@
 
 import type { Page, Request } from 'playwright';
 import { extensionUrl, getExtensionContext } from '../test-utils';
+import { installNativeHost, type NativeHost } from './native-host';
 
 export interface SalesforceRequest {
     url: string;
@@ -77,4 +78,19 @@ export function recordDirectRequests(): { requests: SalesforceRequest[]; stop: (
     };
     context.on('request', onRequest);
     return { requests, stop: () => context.off('request', onRequest) };
+}
+
+/** Turn the proxy on with the given host installed, and leave the service worker stopped */
+export async function setupColdStart(host: NativeHost): Promise<void> {
+    const { userDataDir, extensionId } = getExtensionContext();
+    installNativeHost(userDataDir, extensionId, host);
+    await setStorage({ proxyEnabled: true });
+    await stopServiceWorker();
+}
+
+export async function isProxyConnected(): Promise<boolean> {
+    const { page } = getExtensionContext();
+    return page.evaluate(
+        async () => (await chrome.runtime.sendMessage({ type: 'getProxyInfo' })).connected
+    );
 }

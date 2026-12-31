@@ -63,6 +63,7 @@ import {
     isTokenEndpointReachable,
 } from '../../../src/background/auth';
 import { parseLightningUrl, findConnectionByDomain } from '../../../src/lib/background-utils';
+import { MaybeSentError } from '../../../src/lib/maybe-sent';
 import { setDpopKeyStore } from '../../../src/background/dpop.testing';
 import { createMemoryKeyStore, decodeProof, sha256Base64Url } from '../mocks/dpop';
 
@@ -327,7 +328,7 @@ describe('background service worker', () => {
         it('refreshes the token and retries when the probe succeeds', async () => {
             const conn = createMockConnection({ id: 'c1', refreshToken: 'rt' });
             chromeMock._setStorageData({ connections: [conn] });
-            vi.mocked(isProxyConnected).mockReturnValue(true);
+            vi.mocked(canReachTokenEndpoint).mockResolvedValue(true);
             vi.mocked(refreshAccessToken).mockResolvedValue({
                 success: true,
                 accessToken: 'new-tok',
@@ -377,28 +378,13 @@ describe('background service worker', () => {
             expect(res).toMatchObject({ success: false, status: 0 });
             expect(globalThis.fetch).toHaveBeenCalledTimes(1);
         });
-
-        it('does not probe proxy requests', async () => {
-            vi.mocked(isProxyConnected).mockReturnValue(true);
-            vi.mocked(sendProxyRequest).mockRejectedValue(new Error('Native host disconnected'));
-
-            const res = await sendMessage({
-                type: 'proxyFetch',
-                url: 'https://org.sf.com/api',
-                headers: { Authorization: 'Bearer tok' },
-                connectionId: 'c1',
-            });
-
-            expect(res).toMatchObject({ success: false, status: 0 });
-            expect(globalThis.fetch).not.toHaveBeenCalled();
-        });
     });
 
     describe('401 handling', () => {
         it('retries after successful token refresh', async () => {
             const conn = createMockConnection({ id: 'c1', refreshToken: 'rt' });
             chromeMock._setStorageData({ connections: [conn] });
-            vi.mocked(isProxyConnected).mockReturnValue(true);
+            vi.mocked(canReachTokenEndpoint).mockResolvedValue(true);
             vi.mocked(refreshAccessToken).mockResolvedValue({
                 success: true,
                 accessToken: 'new-tok',
@@ -427,7 +413,7 @@ describe('background service worker', () => {
         it('returns authExpired when refresh fails', async () => {
             const conn = createMockConnection({ id: 'c1', refreshToken: 'rt' });
             chromeMock._setStorageData({ connections: [conn] });
-            vi.mocked(isProxyConnected).mockReturnValue(true);
+            vi.mocked(canReachTokenEndpoint).mockResolvedValue(true);
             vi.mocked(refreshAccessToken).mockResolvedValue({ success: false, error: 'Revoked' });
 
             vi.mocked(globalThis.fetch).mockResolvedValue(mockResponse(401, ''));
@@ -558,27 +544,159 @@ describe('background service worker', () => {
         });
     });
 
-    describe('proxyFetch handler', () => {
-        it('routes through proxy', async () => {
+    describe('request routing', () => {
+        const URL_ = 'https://org.my.salesforce.com/services/data/v62.0/sobjects/Account';
+
+        function sendPost(headers: Record<string, string> = {}) {
+            return sendMessage({
+                type: 'fetch',
+                url: URL_,
+                options: { method: 'POST', headers, body: '{"a":1}' },
+                connectionId: 'c1',
+            });
+        }
+
+        function proxyAnswers(answer: Record<string, unknown>) {
+            vi.mocked(sendProxyRequest).mockResolvedValue(answer as { success: boolean });
+        }
+
+        beforeEach(() => {
             vi.mocked(isProxyConnected).mockReturnValue(true);
-            vi.mocked(sendProxyRequest).mockResolvedValue({ success: true, data: '{}' });
+            vi.mocked(globalThis.fetch).mockImplementation(async () =>
+                mockResponse(200, '{"direct":true}')
+            );
+        });
 
-            const res = await sendMessage({
-                type: 'proxyFetch',
-                url: 'https://org.sf.com/api',
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: '{"a":1}',
-            });
+        it('uses the proxy when it is connected', async () => {
+            // Setup
+            proxyAnswers({ success: true, status: 200, data: '{}' });
 
-            expect(res).toMatchObject({ success: true });
-            expect(sendProxyRequest).toHaveBeenCalledWith({
-                type: 'rest',
-                url: 'https://org.sf.com/api',
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: '{"a":1}',
+            // Test
+            const res = await sendPost({ 'Content-Type': 'application/json' });
+
+            // Asserts
+            expect(res).toEqual({ success: true, status: 200, data: '{}' });
+            expect(sendProxyRequest).toHaveBeenCalledWith(
+                {
+                    type: 'rest',
+                    url: URL_,
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: '{"a":1}',
+                },
+                expect.any(Number)
+            );
+            expect(globalThis.fetch).not.toHaveBeenCalled();
+        });
+
+        it('goes directly when the proxy is not connected', async () => {
+            // Setup
+            vi.mocked(isProxyConnected).mockReturnValue(false);
+
+            // Test
+            const res = await sendPost();
+
+            // Asserts
+            expect(res).toMatchObject({ success: true, data: '{"direct":true}' });
+            expect(sendProxyRequest).not.toHaveBeenCalled();
+        });
+
+        it('falls back to the direct route when the proxy never took the request', async () => {
+            // Setup
+            vi.mocked(sendProxyRequest).mockRejectedValue(new Error('Native host not connected'));
+
+            // Test
+            const res = await sendPost();
+
+            // Asserts
+            expect(res).toMatchObject({ success: true, data: '{"direct":true}' });
+            expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+        });
+
+        it('does not send again, or probe, once the proxy may have sent it', async () => {
+            // Setup
+            const error = new MaybeSentError('The request timed out');
+            vi.mocked(sendProxyRequest).mockRejectedValue(error);
+
+            // Test
+            const res = await sendPost({ Authorization: 'Bearer tok' });
+
+            // Asserts
+            expect(res).toEqual({
+                success: false,
+                status: 0,
+                error: error.message,
+                maybeSent: true,
             });
+            expect(globalThis.fetch).not.toHaveBeenCalled();
+            expect(sendProxyRequest).toHaveBeenCalledTimes(1);
+        });
+
+        it('passes on an answer with no response from Salesforce', async () => {
+            // Setup
+            const answer = { success: false, status: 0, maybeSent: true, error: 'fetch failed' };
+            proxyAnswers(answer);
+
+            // Test
+            const res = await sendPost();
+
+            // Asserts
+            expect(res).toEqual(answer);
+            expect(globalThis.fetch).not.toHaveBeenCalled();
+        });
+
+        it('skips an unreachable proxy route for that origin, for 30 seconds', async () => {
+            // Setup: a host of its own, as the worker remembers it
+            vi.useFakeTimers({ toFake: ['Date'] });
+            const request = { type: 'fetch', url: 'https://unreachable.sf.com/x', options: {} };
+            proxyAnswers({ success: false, notSent: true, error: 'ENOTFOUND' });
+
+            // Test
+            const first = await sendMessage(request);
+            proxyAnswers({ success: true, status: 200 });
+            vi.advanceTimersByTime(29_999);
+            await sendMessage(request);
+            const proxyCallsWhileSkipped = vi.mocked(sendProxyRequest).mock.calls.length;
+            await sendMessage({ ...request, url: 'https://reachable.sf.com/x' });
+            vi.advanceTimersByTime(1);
+            const afterWait = await sendMessage(request);
+            vi.useRealTimers();
+
+            // Asserts
+            expect(first).toMatchObject({ success: true, data: '{"direct":true}' });
+            expect(proxyCallsWhileSkipped).toBe(1);
+            expect(sendProxyRequest).toHaveBeenCalledTimes(3);
+            expect(afterWait).toEqual({ success: true, status: 200 });
+        });
+
+        it('adds a DPoP proof on the proxy route too', async () => {
+            // Setup
+            setDpopKeyStore(createMemoryKeyStore());
+            proxyAnswers({ success: true, status: 200 });
+
+            // Test
+            await sendPost({ Authorization: 'DPoP tok' });
+
+            // Asserts
+            const { headers } = vi.mocked(sendProxyRequest).mock.calls[0][0];
+            const { payload } = await decodeProof(headers!.DPoP);
+            expect(payload).toMatchObject({ htm: 'POST', htu: URL_ });
+            setDpopKeyStore(null);
+        });
+
+        it('refreshes for the connection of the request after falling back', async () => {
+            // Setup
+            chromeMock._setStorageData({
+                connections: [createMockConnection({ id: 'c1', refreshToken: null })],
+            });
+            vi.mocked(sendProxyRequest).mockRejectedValue(new Error('Native host not connected'));
+            vi.mocked(globalThis.fetch).mockResolvedValue(mockResponse(401, ''));
+
+            // Test
+            const res = await sendPost({ Authorization: 'Bearer tok' });
+
+            // Asserts
+            expect(res).toMatchObject({ status: 401, authExpired: true, connectionId: 'c1' });
         });
     });
 
@@ -729,7 +847,7 @@ describe('background service worker', () => {
         it('retries with the refreshed DPoP token and a new proof', async () => {
             const conn = createMockConnection({ id: 'c1', refreshToken: 'rt' });
             chromeMock._setStorageData({ connections: [conn] });
-            vi.mocked(isProxyConnected).mockReturnValue(true);
+            vi.mocked(canReachTokenEndpoint).mockResolvedValue(true);
             vi.mocked(refreshAccessToken).mockResolvedValue({
                 success: true,
                 accessToken: 'new-tok',
@@ -760,7 +878,7 @@ describe('background service worker', () => {
                 tokenType: 'DPoP',
             });
             chromeMock._setStorageData({ connections: [conn] });
-            vi.mocked(isProxyConnected).mockReturnValue(true);
+            vi.mocked(canReachTokenEndpoint).mockResolvedValue(true);
             vi.mocked(isReplacedAccessToken).mockReturnValueOnce(true);
             vi.mocked(globalThis.fetch)
                 .mockResolvedValueOnce(mockResponse(401, ''))

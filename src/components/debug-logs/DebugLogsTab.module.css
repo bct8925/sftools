@@ -162,3 +162,9 @@
 .viewerCardBody {
     padding: 0;
 }
+
+.notice {
+    margin: 0 0 var(--spacing-sm);
+    color: var(--text-muted);
+    font-size: 12px;
+}

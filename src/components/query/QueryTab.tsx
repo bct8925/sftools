@@ -22,6 +22,7 @@ import {
     downloadCsv,
 } from '../../lib/csv-utils';
 import { countCsvDataRows } from '../../lib/csv-parse';
+import { getMostRecentContent, QUERY_HISTORY } from '../../lib/history-manager';
 import { CollapseChevron } from '../collapse-chevron/CollapseChevron';
 import styles from './QueryTab.module.css';
 import { getPlatform, storage } from '../../platform';
@@ -91,33 +92,7 @@ export function QueryTab() {
 
     // Load last query from history or favorites on mount (whichever is more recent)
     useEffect(() => {
-        storage.get(['queryHistory', 'queryFavorites']).then(data => {
-            const history = data.queryHistory as
-                | Array<{ query: string; timestamp: number }>
-                | undefined;
-            const favorites = data.queryFavorites as
-                | Array<{ query: string; timestamp: number }>
-                | undefined;
-
-            // Find most recent from both arrays
-            const lastHistory = history?.[0];
-            const lastFavorite = favorites?.reduce(
-                (latest, fav) => (!latest || fav.timestamp > latest.timestamp ? fav : latest),
-                undefined as (typeof favorites)[0] | undefined
-            );
-
-            let lastQuery: string | undefined;
-            if (lastHistory && lastFavorite) {
-                lastQuery =
-                    lastHistory.timestamp > lastFavorite.timestamp
-                        ? lastHistory.query
-                        : lastFavorite.query;
-            } else if (lastHistory) {
-                lastQuery = lastHistory.query;
-            } else if (lastFavorite) {
-                lastQuery = lastFavorite.query;
-            }
-
+        getMostRecentContent(QUERY_HISTORY).then(lastQuery => {
             // Set resolved initial query (use DEFAULT_QUERY if no history)
             setInitialQuery(lastQuery ?? DEFAULT_QUERY);
         });

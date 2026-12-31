@@ -1,7 +1,7 @@
 /**
  * Tests for Query results across a change of Active Connection (issue #178)
  *
- * Test IDs: QS-U-001 through QS-U-011
+ * Test IDs: QS-U-001 through QS-U-012
  * - QS-U-001: Switching with unsaved edits asks first; accepting switches
  * - QS-U-002: Cancelling keeps the Active Connection and the edits
  * - QS-U-003: Switching without edits does not ask
@@ -13,6 +13,7 @@
  * - QS-U-009: Refreshing old results that hold edits asks before discarding them
  * - QS-U-010: Results of a query that was running during a switch can't be edited
  * - QS-U-011: Removing the Active Connection warns about unsaved edits
+ * - QS-U-012: Both prompts go through the platform, since window.confirm fails in VS Code
  */
 
 import { createElement, forwardRef, useImperativeHandle } from 'react';
@@ -26,6 +27,7 @@ import { QueryTab } from '../../../src/components/query/QueryTab';
 import { ConnectionList } from '../../../src/components/settings/ConnectionList';
 import { setActiveConnection as setRequestConnection } from '../../../src/auth/auth';
 import * as salesforce from '../../../src/api/salesforce';
+import { getPlatform } from '../../../src/platform';
 
 vi.mock('../../../src/api/salesforce-request', () => ({
     salesforceRequest: vi.fn(() => Promise.resolve({})),
@@ -308,5 +310,21 @@ describe('Query results across a change of Active Connection', () => {
         expect(confirmSpy).toHaveBeenCalledTimes(1);
         expect(confirmSpy.mock.calls[0][0]).toContain('unsaved changes in Query');
         expect(activeLabel()).toBe('Production');
+    });
+
+    it('QS-U-012: asks through the platform before a switch and a refresh', async () => {
+        // A VS Code webview answers window.confirm with false and shows nothing
+        confirmSpy.mockReturnValue(false);
+        const ask = vi.spyOn(getPlatform(), 'confirm').mockResolvedValue(true);
+        await openEditableResults();
+        editName('Changed');
+
+        await switchTo('Sandbox');
+        await click(screen.getByTestId('query-tab-refresh'));
+
+        expect(activeLabel()).toBe('Sandbox');
+        expect(salesforce.executeQueryWithColumns).toHaveBeenCalledTimes(2);
+        expect(ask).toHaveBeenCalledTimes(2);
+        ask.mockRestore();
     });
 });

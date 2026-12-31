@@ -193,7 +193,10 @@ function publishProxyStatus(): void {
  * Send message to native host (low-level).
  * Once the message is posted, every failure is a MaybeSentError.
  */
-function sendNativeMessage(message: ProxyRequest): Promise<NativeMessageResponse> {
+function sendNativeMessage(
+    message: ProxyRequest,
+    timeoutMs: number = REQUEST_TIMEOUT_MS
+): Promise<NativeMessageResponse> {
     return new Promise((resolve, reject) => {
         if (!nativePort) {
             reject(new Error('Native host not connected'));
@@ -203,12 +206,8 @@ function sendNativeMessage(message: ProxyRequest): Promise<NativeMessageResponse
         const id = ++requestId;
         const timeoutId = setTimeout(() => {
             pendingRequests.delete(id);
-            reject(
-                new MaybeSentError(
-                    `The request timed out after ${REQUEST_TIMEOUT_MS / 1000} seconds`
-                )
-            );
-        }, REQUEST_TIMEOUT_MS);
+            reject(new MaybeSentError(`The request timed out after ${timeoutMs / 1000} seconds`));
+        }, timeoutMs);
 
         pendingRequests.set(id, {
             resolve: (response: NativeMessageResponse) => {
@@ -290,15 +289,19 @@ async function processResponse(response: NativeMessageResponse): Promise<ProxyRe
 
 /**
  * Send proxy request with automatic large payload handling
+ * @param timeoutMs - how long to wait for the answer (30 s when omitted)
  */
-export async function sendProxyRequest(message: ProxyRequest): Promise<ProxyResponse> {
+export async function sendProxyRequest(
+    message: ProxyRequest,
+    timeoutMs?: number
+): Promise<ProxyResponse> {
     const { body } = message;
     // Checked here so that a small request is posted at once, without waiting a tick
     const outgoing =
         body && new Blob([body]).size >= MAX_NATIVE_MESSAGE_SIZE
             ? await buildUploadedMessage(message, body)
             : message;
-    const response = await processResponse(await sendNativeMessage(outgoing));
+    const response = await processResponse(await sendNativeMessage(outgoing, timeoutMs));
 
     // A REST answer with no HTTP status means the proxy's call failed, maybe after sending it,
     // unless the proxy says notSent. Proxies installed before notSent never say it.

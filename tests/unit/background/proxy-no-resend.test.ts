@@ -29,8 +29,8 @@ const RECORD_URL = `${ORG_URL}/sobjects/Account`;
 // An Apex run is a GET with side effects, so the method can't make a resend safe
 const APEX_URL = `${ORG_URL}/tooling/executeAnonymous/?anonymousBody=insert`;
 const CHECK_FIRST = /may have gone through.*Check before trying again/;
-// Longer than the native message timeout
-const PAST_TIMEOUT_MS = 31_000;
+// Longer than the limit for Salesforce requests, which must stay under Chrome's 5 minutes
+const PAST_TIMEOUT_MS = 299_000;
 
 describe('a request handed to the proxy', () => {
     const originalAddListener = chrome.runtime.onMessage.addListener;
@@ -171,6 +171,19 @@ describe('a request handed to the proxy', () => {
         expect(chrome.runtime.sendMessage).toHaveBeenLastCalledWith(
             expect.objectContaining({ type: 'fetch' })
         );
+    });
+
+    it('waits minutes for a slow answer', async () => {
+        // Setup
+        const { response } = await send(RECORD_URL, '{}');
+        await vi.advanceTimersByTimeAsync(3 * 60_000);
+
+        // Test
+        answer({ success: true, status: 201 });
+
+        // Asserts
+        await expect(response).resolves.toMatchObject({ success: true, status: 201 });
+        expect(network).not.toHaveBeenCalled();
     });
 
     it('leaves the proxy in use after a timeout', async () => {

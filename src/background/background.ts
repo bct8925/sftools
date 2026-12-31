@@ -264,6 +264,11 @@ function proxyRequired<T extends BackgroundRequest>(
 const PROXY_UNREACHABLE_RETRY_MS = 30000;
 const proxyRetryTimes = new Map<string, number>();
 
+// Uploads, slow queries and Apex can take minutes, and a timed-out request is never sent again.
+// Chrome stops the service worker when one request takes over 5 minutes, so end before that
+// to still tell the user what happened.
+const SALESFORCE_TIMEOUT_MS = 4 * 60 * 1000;
+
 /**
  * Send a request through the proxy, or return null when it is safe to send it directly:
  * the proxy never got it, or never connected to Salesforce (`notSent`). Any other failure
@@ -278,13 +283,16 @@ async function sendThroughProxy(
     if (!isProxyConnected() || Date.now() < (proxyRetryTimes.get(origin) ?? 0)) return null;
 
     try {
-        const response = await sendProxyRequest({
-            type: 'rest',
-            url,
-            method: options.method,
-            headers,
-            body: options.body,
-        });
+        const response = await sendProxyRequest(
+            {
+                type: 'rest',
+                url,
+                method: options.method,
+                headers,
+                body: options.body,
+            },
+            SALESFORCE_TIMEOUT_MS
+        );
         if (!response.notSent) return response;
 
         proxyRetryTimes.set(origin, Date.now() + PROXY_UNREACHABLE_RETRY_MS);

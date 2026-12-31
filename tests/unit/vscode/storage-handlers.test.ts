@@ -134,6 +134,7 @@ function deps(): HandlerDeps & { [K in keyof HandlerDeps]: any } {
             openFeature: vi.fn(),
             openRecord: vi.fn(),
             saveFile: vi.fn(async () => {}),
+            confirm: vi.fn(async () => true),
             loginOrg: vi.fn(async () => {}),
             setDefaultOrg: vi.fn(async () => ({ scope: 'project' })),
             reload: vi.fn(),
@@ -178,6 +179,16 @@ describe('createRequestHandler', () => {
             { type: 'subscribe', channel: '/event/X__e' },
             'p7'
         );
+    });
+
+    it('asks the user through VS Code and returns the answer', async () => {
+        const d = deps();
+        const answer = await createRequestHandler(d)(
+            { type: 'host:confirm', message: 'Switch anyway?' },
+            'p1'
+        );
+        expect(d.ui.confirm).toHaveBeenCalledWith('Switch anyway?');
+        expect(answer).toBe(true);
     });
 
     it('routes editor theme, grammar and completion requests', async () => {

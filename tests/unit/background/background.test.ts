@@ -576,13 +576,16 @@ describe('background service worker', () => {
 
             // Asserts
             expect(res).toEqual({ success: true, status: 200, data: '{}' });
-            expect(sendProxyRequest).toHaveBeenCalledWith({
-                type: 'rest',
-                url: URL_,
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: '{"a":1}',
-            });
+            expect(sendProxyRequest).toHaveBeenCalledWith(
+                {
+                    type: 'rest',
+                    url: URL_,
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: '{"a":1}',
+                },
+                expect.any(Number)
+            );
             expect(globalThis.fetch).not.toHaveBeenCalled();
         });
 

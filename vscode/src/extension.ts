@@ -144,6 +144,10 @@ export function activate(context: vscode.ExtensionContext): SftoolsTestApi | und
             await vscode.workspace.fs.writeFile(target, Buffer.from(content, 'utf8'));
             void vscode.window.showInformationMessage(`Saved ${target.fsPath}`);
         },
+        async confirm(message) {
+            const answer = await vscode.window.showWarningMessage(message, { modal: true }, 'OK');
+            return answer === 'OK';
+        },
         async loginOrg(options) {
             try {
                 await loginOrg(options);

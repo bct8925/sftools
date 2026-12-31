@@ -151,7 +151,7 @@ getProxyInfo(): { connected: boolean; httpPort: number | null; hasSecret: boolea
 ```
 
 **Key Features:**
-- Request-response pattern with IDs and timeouts (30 s)
+- Request-response pattern with IDs and timeouts: 30 s, or 4 minutes for requests to Salesforce (`SALESFORCE_TIMEOUT_MS`), which stay under Chrome's 5-minute limit for one request
 - Once a message is posted to the port, every failure (timeout, disconnect, unreadable response, REST answer with no HTTP status) is `maybeSent` (`src/lib/maybe-sent.ts`): it may have reached Salesforce, so nothing sends it again, and the service worker does not fall back to the direct route. Fall back only when the request was never handed over, or the proxy answered `notSent: true` (it never connected to Salesforce, so sending directly is safe)
 - Every status change is sent to all pages as a `proxyStatus` message, including an unexpected disconnect
 - Streaming event forwarding (`streamEvent`, `streamError`, `streamEnd`)

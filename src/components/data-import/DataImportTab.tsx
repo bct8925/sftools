@@ -209,7 +209,8 @@ export function DataImportTab() {
         } catch (err) {
             const message = (err as Error).message;
             toast.update(toastId, message, 'error');
-            setError(message);
+            // After an org switch, a newer Data Import may already own the page's state
+            if (runControllerRef.current === controller) setError(message);
         }
     }, [
         state.objectName,

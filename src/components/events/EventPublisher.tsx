@@ -63,9 +63,10 @@ export function EventPublisher({ platformEvents, onPublishSuccess, onError }: Ev
             }
         } catch (err) {
             console.error('Publish error:', err);
-            toast.update(id, 'Error', 'error');
             // A stopped publish says which org to check
-            onError?.(err instanceof ConnectionSwitchedError ? err.message : 'Publish error');
+            const stopMessage = err instanceof ConnectionSwitchedError ? err.message : null;
+            toast.update(id, stopMessage ?? 'Error', 'error');
+            onError?.(stopMessage ?? 'Publish error');
         } finally {
             setIsPublishing(false);
         }

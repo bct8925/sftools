@@ -24,7 +24,7 @@ import {
 import { countCsvDataRows } from '../../lib/csv-parse';
 import { CollapseChevron } from '../collapse-chevron/CollapseChevron';
 import styles from './QueryTab.module.css';
-import { storage } from '../../platform';
+import { getPlatform, storage } from '../../platform';
 
 const DEFAULT_QUERY = `SELECT
     Id,
@@ -201,7 +201,9 @@ export function QueryTab() {
             const source = tab.connection?.label ?? 'another Connection';
             if (
                 losesChanges &&
-                !window.confirm(`Refreshing discards your unsaved changes from ${source}. Refresh?`)
+                !(await getPlatform().confirm(
+                    `Refreshing discards your unsaved changes from ${source}. Refresh?`
+                ))
             ) {
                 return;
             }

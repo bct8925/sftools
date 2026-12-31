@@ -92,6 +92,10 @@ export const chromePlatform: Platform = {
         return Promise.resolve();
     },
 
+    confirm(message: string): Promise<boolean> {
+        return Promise.resolve(window.confirm(message));
+    },
+
     getLaunchParams(): URLSearchParams {
         return new URLSearchParams(window.location.search);
     },

@@ -145,7 +145,7 @@ export function RestApiTab() {
                 responseEditorRef.current?.setValue(RESPONSE_PLACEHOLDER);
                 return;
             }
-            toast.show('Client Error', 'error');
+            toast.update(id, 'Client Error', 'error');
             responseEditorRef.current?.setValue(`Error: ${(error as Error).message}`);
             console.error('REST API Error:', error);
         }

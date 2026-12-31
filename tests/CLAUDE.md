@@ -586,6 +586,8 @@ includes `specs/`, so `npm run test:extension` stays offline). `setup.ts` then:
 | X-L-031 | A refresh in one window reaches Query suggestions in another (same faked field) | none |
 | X-L-032 | Each org keeps its own Query suggestions across a refresh and org switches (same faked field) | none |
 | X-L-033 | Every object the Record Viewer describes at once stays in the cache | none |
+| X-L-035 | Salesforce rejects one of two edited rows: only that row stays unsaved and is sent again | 2 Accounts, deleted in `afterEach` |
+| X-L-036 | Edits made while a query save runs stay unsaved, and the next save sends them (the route only delays the save) | 2 Accounts, deleted in `afterEach` |
 | X-L-040 | Proxy can't reach Salesforce: a DPoP sign-in code goes directly (fake code, so Salesforce refuses it) | none |
 | X-L-041 | Same for a Bearer sign-in code | none |
 | X-L-042 | Same for a Bearer renewal (fake refresh token) | none |

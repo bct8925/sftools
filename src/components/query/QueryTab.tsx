@@ -56,7 +56,7 @@ export function QueryTab() {
         setModified,
         clearModified,
         clearAllModified,
-        updateRecordData,
+        markSaved,
         toggleRecordSelection,
         selectAllRecords,
         clearSelection,
@@ -210,6 +210,9 @@ export function QueryTab() {
         [removeTab]
     );
 
+    // Values being saved now, by record ID
+    const savingRef = useRef(new Map<string, Record<string, unknown>>());
+
     // Handle field change in table
     const handleFieldChange = useCallback(
         (recordId: string, fieldName: string, newValue: unknown, originalValue: unknown) => {
@@ -220,7 +223,10 @@ export function QueryTab() {
                     ? newValue !== null && newValue !== undefined && newValue !== ''
                     : String(originalValue) !== String(newValue ?? '');
 
-            if (isChanged) {
+            // The running save will replace the original value, so putting it back is an edit too
+            const isBeingSaved = fieldName in (savingRef.current.get(recordId) ?? {});
+
+            if (isChanged || isBeingSaved) {
                 setModified(activeTab.id, recordId, fieldName, newValue);
             } else {
                 clearModified(activeTab.id, recordId, fieldName);
@@ -331,12 +337,14 @@ export function QueryTab() {
 
         const updatePromises = Array.from(activeTab.modifiedRecords.entries()).map(
             async ([recordId, fields]) => {
+                savingRef.current.set(recordId, fields);
                 try {
                     await updateRecord(activeTab.objectName!, recordId, fields);
-                    // Update record data in state
-                    updateRecordData(activeTab.id, recordId, fields);
+                    markSaved(activeTab.id, recordId, fields);
                 } catch (error) {
                     errors.push({ recordId, error: (error as Error).message });
+                } finally {
+                    savingRef.current.delete(recordId);
                 }
             }
         );
@@ -344,14 +352,13 @@ export function QueryTab() {
         await Promise.all(updatePromises);
 
         if (errors.length === 0) {
-            clearAllModified(activeTab.id);
             toast.update(id, 'Saved', 'success');
         } else {
             toast.update(id, 'Save Failed', 'error');
             const errorMsg = errors.map(e => `Record ${e.recordId}: ${e.error}`).join('\n');
             getPlatform().alert(`Failed to save some records:\n\n${errorMsg}`);
         }
-    }, [activeTab, toast, updateRecordData, clearAllModified]);
+    }, [activeTab, toast, markSaved]);
 
     // Clear changes
     const handleClearChanges = useCallback(() => {

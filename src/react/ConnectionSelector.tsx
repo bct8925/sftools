@@ -10,13 +10,15 @@ import styles from './ConnectionSelector.module.css';
 export function ConnectionSelector() {
     const { connections, activeConnection, setActiveConnection } = useConnection();
     const [isOpen, setIsOpen] = useState(false);
+    // While disconnected, even a single connection has to be picked
+    const canPick = connections.length > (activeConnection ? 1 : 0);
     const containerRef = useRef<HTMLDivElement>(null);
 
     const toggle = useCallback(() => {
-        if (connections.length > 1) {
+        if (canPick) {
             setIsOpen(prev => !prev);
         }
-    }, [connections.length]);
+    }, [canPick]);
 
     const handleSelect = useCallback(
         (conn: (typeof connections)[number]) => {
@@ -54,29 +56,31 @@ export function ConnectionSelector() {
         return () => document.removeEventListener('keydown', handleKeyDown);
     }, [isOpen]);
 
-    if (!activeConnection?.label) {
+    if (!activeConnection && !canPick) {
         return null;
     }
+
+    const label = activeConnection?.label ?? 'Pick a connection';
 
     return (
         <div className={styles.connectionSelector} ref={containerRef}>
             <button
                 className={styles.selectorBtn}
                 onClick={toggle}
-                title={activeConnection.label}
+                title={label}
                 data-testid="connection-selector-btn"
             >
                 <SfIcon name="salesforce1" className={styles.sfIcon} />
-                <span className={styles.label}>{activeConnection.label}</span>
-                {connections.length > 1 && <SfIcon name="chevrondown" className={styles.chevron} />}
+                <span className={styles.label}>{label}</span>
+                {canPick && <SfIcon name="chevrondown" className={styles.chevron} />}
             </button>
 
-            {isOpen && connections.length > 1 && (
+            {isOpen && canPick && (
                 <div className={styles.dropdown} data-testid="connection-dropdown">
                     {connections.map(conn => (
                         <button
                             key={conn.id}
-                            className={`${styles.dropdownItem} ${conn.id === activeConnection.id ? styles.dropdownItemActive : ''}`}
+                            className={`${styles.dropdownItem} ${conn.id === activeConnection?.id ? styles.dropdownItemActive : ''}`}
                             onClick={() => handleSelect(conn)}
                         >
                             <span className={styles.dropdownLabel}>{conn.label}</span>

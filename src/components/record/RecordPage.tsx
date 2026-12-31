@@ -1,13 +1,13 @@
 import { useReducer, useEffect, useCallback, useMemo, useRef } from 'react';
-import type { FieldDescribe, SObject, SalesforceConnection } from '../../types/salesforce';
+import type { FieldDescribe, SObject } from '../../types/salesforce';
 import { getObjectDescribe, getRecordWithRelationships, updateRecord } from '../../api/salesforce';
-import { setActiveConnection } from '../../auth/auth';
 import { sortFields, filterFields, getChangedFields } from '../../lib/record-utils';
 import { FieldRow } from './FieldRow';
 import { RichTextModal } from './RichTextModal';
+import { useConnection } from '../../contexts/ConnectionContext';
 import { useToast } from '../../contexts/ToastContext';
 import styles from './RecordPage.module.css';
-import { getPlatform, storage } from '../../platform';
+import { getPlatform } from '../../platform';
 
 // State interface
 interface RecordPageState {
@@ -164,6 +164,7 @@ function recordPageReducer(state: RecordPageState, action: RecordPageAction): Re
  */
 export function RecordPage() {
     const [state, dispatch] = useReducer(recordPageReducer, initialState);
+    const { activeConnection, isLoading: isConnecting } = useConnection();
     const toast = useToast();
     const activeToastRef = useRef<string | null>(null);
 
@@ -174,8 +175,9 @@ export function RecordPage() {
     );
     const changeCount = Object.keys(changedFields).length;
     const hasChanges = changeCount > 0;
+    const isConnectionRemoved = !!state.instanceUrl && !activeConnection;
 
-    // Initialize from URL params and load connection
+    // Initialize from URL params
     useEffect(() => {
         const params = getPlatform().getLaunchParams();
         const objType = params.get('objectType');
@@ -193,28 +195,19 @@ export function RecordPage() {
             recordId: recId,
             connectionId: connId,
         });
-
-        // Load connection and set as active
-        const loadConnection = async () => {
-            const { connections } = await storage.get(['connections']);
-            const connection = (connections as SalesforceConnection[] | undefined)?.find(
-                c => c.id === connId
-            );
-
-            if (!connection) {
-                dispatch({
-                    type: 'SET_ERROR',
-                    error: 'Connection not found. Please re-authorize.',
-                });
-                return;
-            }
-
-            dispatch({ type: 'SET_INSTANCE_URL', instanceUrl: connection.instanceUrl });
-            setActiveConnection(connection);
-        };
-
-        loadConnection();
     }, []);
+
+    // Take the org from the record's connection, once: a later update must not reload the
+    // record over the user's edits
+    useEffect(() => {
+        if (isConnecting || !state.connectionId || state.instanceUrl) return;
+
+        if (activeConnection) {
+            dispatch({ type: 'SET_INSTANCE_URL', instanceUrl: activeConnection.instanceUrl });
+        } else {
+            dispatch({ type: 'SET_ERROR', error: 'Connection not found. Please re-authorize.' });
+        }
+    }, [isConnecting, activeConnection, state.connectionId, state.instanceUrl]);
 
     // Load record when connection is set
     useEffect(() => {
@@ -449,11 +442,18 @@ export function RecordPage() {
                             )}
                         </div>
 
+                        {isConnectionRemoved && (
+                            <p className={styles.errorMessage} role="alert">
+                                The connection for this record was removed, so it can&apos;t be
+                                saved or refreshed.
+                            </p>
+                        )}
+
                         <div className={styles.actionsBar}>
                             <button
                                 className={`button-brand ${styles.saveBtn}`}
                                 onClick={handleSave}
-                                disabled={!hasChanges || state.isSaving}
+                                disabled={!hasChanges || state.isSaving || isConnectionRemoved}
                                 id="saveBtn"
                             >
                                 Save Changes
@@ -461,7 +461,7 @@ export function RecordPage() {
                             <button
                                 className="button-neutral"
                                 onClick={handleRefresh}
-                                disabled={state.isLoading}
+                                disabled={state.isLoading || isConnectionRemoved}
                                 id="refreshBtn"
                             >
                                 Refresh

@@ -117,8 +117,6 @@ describe('Debug Logs Cleanup', () => {
         await page.waitForTimeout(500);
 
         // Check that status updated
-        await debugLogsTab.waitForDeleteStatus();
-        const statusText = await debugLogsTab.getDeleteStatusText();
-        expect(statusText).toContain('Deleted 5 logs');
+        await page.getByRole('alert').filter({ hasText: 'Deleted 5 logs' }).waitFor();
     });
 });

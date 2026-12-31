@@ -28,16 +28,16 @@ describe('Flow Cleanup', () => {
         router.usePreset(FlowVersionsScenario);
 
         // Add mock for delete operation
-        router.addRoute({
-            pattern: /\/tooling\/composite/,
-            method: 'POST',
-            response: {
+        router.addRoute(
+            /\/tooling\/composite/,
+            {
                 compositeResponse: [
-                    { httpStatusCode: 204, referenceId: 'delete_0' },
-                    { httpStatusCode: 204, referenceId: 'delete_1' },
+                    { httpStatusCode: 204, referenceId: 'delete_0', body: null },
+                    { httpStatusCode: 204, referenceId: 'delete_1', body: null },
                 ],
             },
-        });
+            'POST'
+        );
 
         await setupMocks(router);
     });
@@ -101,10 +101,7 @@ describe('Flow Cleanup', () => {
         // Verify success status
         const status = await utilsTab.getFlowCleanupStatus();
         expect(status.type).toBe('success');
-        // The status text should contain "Deleted" and the count
-        const statusLower = status.text.toLowerCase();
-        const containsDeleted = statusLower.includes('deleted') || statusLower.includes('success');
-        expect(containsDeleted).toBe(true);
+        expect(status.text).toBe('Deleted 2 versions');
     });
 
     it('U-FC-F-006: reports a version Salesforce refused to delete', async () => {

@@ -62,14 +62,10 @@ async function switchConnection(accept: boolean): Promise<string[]> {
         await (accept ? dialog.accept() : dialog.dismiss());
     });
 
-    await page.click('[data-testid="connection-selector-btn"]');
-    await page.click(`[data-testid="connection-dropdown"] >> text=${OTHER_LABEL}`);
+    await createPageObjects(page).queryTab.switchConnection(OTHER_LABEL);
 
     return prompts;
 }
-
-const selectorLabel = () =>
-    getTestContext().page.locator('[data-testid="connection-selector-btn"]').innerText();
 
 describe('Q-F-040-042: Query results across a Connection switch', () => {
     beforeEach(async () => {
@@ -80,45 +76,42 @@ describe('Q-F-040-042: Query results across a Connection switch', () => {
     });
 
     it('Q-F-040: cancelling keeps the Connection and the unsaved edit', async () => {
-        const { page } = getTestContext();
         const queryTab = await openEditableResults();
         await queryTab.editCell(0, 'Name', 'Changed');
-        const originalLabel = await selectorLabel();
+        const originalLabel = await queryTab.getActiveConnectionLabel();
 
         const prompts = await switchConnection(false);
 
         expect(prompts).toHaveLength(1);
         expect(prompts[0]).toContain('unsaved changes in Query');
-        expect(await selectorLabel()).toBe(originalLabel);
+        expect(await queryTab.getActiveConnectionLabel()).toBe(originalLabel);
         expect(await queryTab.getChangesCount()).toBe(1);
-        expect(await page.locator('[data-testid="query-save-btn"]').isDisabled()).toBe(false);
+        expect(await queryTab.saveBtn.isDisabled()).toBe(false);
     });
 
     it('Q-F-041: accepting leaves the old results read-only', async () => {
-        const { page } = getTestContext();
         const queryTab = await openEditableResults();
         await queryTab.editCell(0, 'Name', 'Changed');
 
         const prompts = await switchConnection(true);
 
         expect(prompts).toHaveLength(1);
-        await page.waitForSelector('[data-testid="query-read-only-notice"]');
-        const input = page.locator('[data-testid="query-field-input"]').first();
+        await queryTab.readOnlyNotice.waitFor();
+        const input = queryTab.fieldInputs.first();
         expect(await input.inputValue()).toBe('Changed');
         expect(await input.isDisabled()).toBe(true);
         expect(await queryTab.getRowCheckboxes()).toBe(0);
-        expect(await page.locator('[data-testid="query-save-btn"]').isDisabled()).toBe(true);
-        expect(await page.locator('[data-testid="query-delete-btn"]').isDisabled()).toBe(true);
+        expect(await queryTab.saveBtn.isDisabled()).toBe(true);
+        expect(await queryTab.deleteBtn.isDisabled()).toBe(true);
     });
 
     it('Q-F-042: switching without unsaved edits does not prompt', async () => {
-        const { page } = getTestContext();
-        await openEditableResults();
+        const queryTab = await openEditableResults();
 
         const prompts = await switchConnection(true);
 
-        await page.waitForSelector('[data-testid="query-read-only-notice"]');
+        await queryTab.readOnlyNotice.waitFor();
         expect(prompts).toHaveLength(0);
-        expect(await selectorLabel()).toContain(OTHER_LABEL);
+        expect(await queryTab.getActiveConnectionLabel()).toContain(OTHER_LABEL);
     });
 });

@@ -13,6 +13,7 @@ export class EventsTabPage extends BasePage {
     readonly subscribeBtn: Locator;
     readonly streamStatus: Locator;
     readonly clearStreamBtn: Locator;
+    readonly eventTable: Locator;
     readonly streamingUnsupportedNotice: Locator;
 
     // Publish Elements
@@ -39,6 +40,7 @@ export class EventsTabPage extends BasePage {
         this.subscribeBtn = page.locator('[data-testid="event-subscribe-btn"]');
         this.streamStatus = page.locator('[role="alert"]').first();
         this.clearStreamBtn = page.locator('[data-testid="event-clear-btn"]');
+        this.eventTable = page.locator('[data-testid="event-table"]');
         this.streamingUnsupportedNotice = page.locator(
             '[data-testid="event-streaming-unsupported"]'
         );
@@ -330,11 +332,19 @@ export class EventsTabPage extends BasePage {
     }
 
     /**
+     * Wait until the button offers Subscribe, so no Subscription is running
+     */
+    async waitForUnsubscribed(): Promise<void> {
+        await this.page
+            .locator('[data-testid="event-subscribe-btn"][title="Subscribe"]')
+            .waitFor({ timeout: 3000 });
+    }
+
+    /**
      * Check if event table is visible
      */
     async isEventTableVisible(): Promise<boolean> {
-        const table = this.page.locator('[data-testid="event-table"]');
-        return await table.isVisible();
+        return this.eventTable.isVisible();
     }
 
     /**

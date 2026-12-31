@@ -11,6 +11,7 @@ export class DebugLogsTabPage extends BasePage {
     readonly editor: Locator;
     readonly table: Locator;
     readonly status: Locator;
+    readonly streamNotice: Locator;
 
     // Settings modal elements
     readonly settingsModal: Locator;
@@ -30,6 +31,7 @@ export class DebugLogsTabPage extends BasePage {
         this.editor = page.locator('[data-testid="debug-logs-editor"]');
         this.table = page.locator('[data-testid="debug-logs-table"]');
         this.status = page.locator('[data-testid="debug-logs-status"]');
+        this.streamNotice = page.locator('[data-testid="debug-logs-stream-notice"]');
 
         // Settings modal elements
         this.settingsModal = page.locator('[data-testid="debug-logs-settings-modal"]');

@@ -30,7 +30,7 @@ describe('Events Subscription lifecycle', () => {
         await eventsTab.navigateTo();
         await eventsTab.selectChannel('/event/Order_Event__e');
         await eventsTab.subscribe();
-        await page.locator('[data-testid="event-table"]').waitFor({ state: 'visible' });
+        await eventsTab.eventTable.waitFor({ state: 'visible' });
         return { page, eventsTab };
     }
 
@@ -65,9 +65,7 @@ describe('Events Subscription lifecycle', () => {
         );
 
         // Asserts
-        await page
-            .locator('[data-testid="event-subscribe-btn"][title="Subscribe"]')
-            .waitFor({ timeout: 3000 });
+        await eventsTab.waitForUnsubscribed();
         expect(await eventsTab.getEventCount()).toBe(2);
     });
 });

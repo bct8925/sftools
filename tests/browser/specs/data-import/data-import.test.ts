@@ -143,9 +143,8 @@ describe('Data Import Tab', () => {
         expect(summary).toContain('200 succeeded');
         expect(summary).toContain('1 unprocessed');
 
-        const downloading = page.waitForEvent('download');
-        await page.getByRole('button', { name: 'Download Success (200)' }).click();
-        expect((await downloading).suggestedFilename()).toBe('Account_success.csv');
+        const download = await dataImportTab.downloadResults('Download Success (200)');
+        expect(download.suggestedFilename()).toBe('Account_success.csv');
     });
 });
 

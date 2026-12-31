@@ -52,8 +52,7 @@ describe('Debug Logs live updates', () => {
         });
         await navigateToExtension();
         await debugLogsTab.navigateTo();
-        const notice = page.locator('[data-testid="debug-logs-stream-notice"]');
-        return { page, debugLogsTab, notice, logQueries };
+        return { page, debugLogsTab, notice: debugLogsTab.streamNotice, logQueries };
     }
 
     function countSubscribes() {
@@ -123,10 +122,9 @@ describe('Debug Logs live updates', () => {
         await debugLogsTab.startWatching();
         await waitForSubscribes(1);
         await settingsTab.navigateTo();
-        const proxyToggle = page.getByLabel('Enable Local Proxy');
 
         // Test
-        await proxyToggle.uncheck();
+        await settingsTab.proxyToggle.uncheck();
         await debugLogsTab.navigateTo();
         await notice.waitFor({ timeout: 3000 });
         expect(await notice.textContent()).toContain('Proxy disconnected');
@@ -134,7 +132,7 @@ describe('Debug Logs live updates', () => {
 
         await page.evaluate(() => window.__chromeMock!.setProxyConnected(true));
         await settingsTab.navigateTo();
-        await proxyToggle.check();
+        await settingsTab.proxyToggle.check();
         await debugLogsTab.navigateTo();
 
         // Asserts

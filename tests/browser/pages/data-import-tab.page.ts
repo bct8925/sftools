@@ -1,4 +1,4 @@
-import type { Page, Locator } from 'playwright';
+import type { Download, Page, Locator } from 'playwright';
 import { BasePage } from './base.page';
 
 export class DataImportTabPage extends BasePage {
@@ -80,6 +80,12 @@ export class DataImportTabPage extends BasePage {
             mimeType: 'text/csv',
             buffer: Buffer.from(content),
         });
+    }
+
+    async downloadResults(buttonName: string): Promise<Download> {
+        const downloading = this.page.waitForEvent('download');
+        await this.slowClick(this.results.getByRole('button', { name: buttonName }));
+        return downloading;
     }
 
     async setJobSize(rows: number): Promise<void> {

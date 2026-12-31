@@ -17,6 +17,7 @@ import { FlowSearchScenario, FlowVersionsScenario } from '../../../shared/mocks/
  * - U-FC-F-003: View version count - total and inactive count shown
  * - U-FC-F-004: Active version highlighted - visual distinction
  * - U-FC-F-005: Delete inactive versions - confirmation, deletion success
+ * - U-FC-F-006: Salesforce refuses one version - real count, version named and kept on screen
  */
 describe('Flow Cleanup', () => {
     beforeEach(async () => {
@@ -32,8 +33,8 @@ describe('Flow Cleanup', () => {
             method: 'POST',
             response: {
                 compositeResponse: [
-                    { httpStatusCode: 204, referenceId: 'version1' },
-                    { httpStatusCode: 204, referenceId: 'version2' },
+                    { httpStatusCode: 204, referenceId: 'delete_0' },
+                    { httpStatusCode: 204, referenceId: 'delete_1' },
                 ],
             },
         });
@@ -104,5 +105,52 @@ describe('Flow Cleanup', () => {
         const statusLower = status.text.toLowerCase();
         const containsDeleted = statusLower.includes('deleted') || statusLower.includes('success');
         expect(containsDeleted).toBe(true);
+    });
+
+    it('U-FC-F-006: reports a version Salesforce refused to delete', async () => {
+        // Setup
+        const router = new MockRouter();
+        router.usePreset(FlowSearchScenario);
+        router.usePreset(FlowVersionsScenario);
+        router.addRoute(
+            /\/tooling\/composite/,
+            {
+                compositeResponse: [
+                    { httpStatusCode: 204, referenceId: 'delete_0', body: null },
+                    {
+                        httpStatusCode: 400,
+                        referenceId: 'delete_1',
+                        body: [{ errorCode: 'DELETE_FAILED', message: 'Has paused interviews' }],
+                    },
+                ],
+            },
+            'POST'
+        );
+        await setupMocks(router);
+
+        const { page } = getTestContext();
+        const { utilsTab } = createPageObjects(page);
+        const alerts: string[] = [];
+        page.on('dialog', async dialog => {
+            if (dialog.type() === 'alert') alerts.push(dialog.message());
+            await dialog.accept();
+        });
+        await navigateToExtension();
+        await utilsTab.navigateTo();
+        await utilsTab.searchFlows('Order');
+        await utilsTab.selectFlow('Order_Approval_Flow');
+        await utilsTab.flowVersionsSection.waitFor({ state: 'visible' });
+
+        // Test
+        await utilsTab.deleteInactiveVersions();
+
+        // Asserts
+        await expect
+            .poll(() => utilsTab.getFlowCleanupStatus())
+            .toEqual({ type: 'error', text: 'Deleted 1 of 2 versions. 1 failed.' });
+        await expect.poll(() => alerts).toHaveLength(1);
+        expect(alerts[0]).toContain('Version 1: Has paused interviews');
+        const versions = await utilsTab.getFlowVersions();
+        expect(versions.join(' ')).toContain('Inactive versions: 1');
     });
 });

@@ -12,48 +12,19 @@ import type {
     RestApiResponse,
     FlowDefinition,
     FlowVersion,
+    BulkDeleteResult,
 } from '../types/salesforce';
 import { getActiveConnectionId } from '../auth/auth';
 import { storage } from '../platform';
 import { API_VERSION } from './constants';
+import { bulkDeleteTooling } from './bulk-delete';
 import { ConnectionRun } from './connection-run';
 import { salesforceRequest } from './salesforce-request';
 import { ensureTraceFlag, getLatestAnonymousLog } from './debug-logs';
 
 // ============================================================
-// Tooling API Utilities
+// Query Utilities
 // ============================================================
-
-/**
- * Bulk delete records using Tooling API composite endpoint
- * Batches deletes into groups of 25 (Tooling API composite limit)
- */
-async function bulkDeleteTooling(sobjectType: string, ids: string[]): Promise<number> {
-    const run = new ConnectionRun();
-    let deletedCount = 0;
-    const batchSize = 25;
-
-    for (let i = 0; i < ids.length; i += batchSize) {
-        const batch = ids.slice(i, i + batchSize);
-        const compositeRequest = {
-            allOrNone: false,
-            compositeRequest: batch.map((id, idx) => ({
-                method: 'DELETE',
-                url: `/services/data/v${API_VERSION}/tooling/sobjects/${sobjectType}/${id}`,
-                referenceId: `delete_${idx}`,
-            })),
-        };
-
-        await salesforceRequest(`/services/data/v${API_VERSION}/tooling/composite`, {
-            run,
-            method: 'POST',
-            body: JSON.stringify(compositeRequest),
-        });
-        deletedCount += batch.length;
-    }
-
-    return deletedCount;
-}
 
 /**
  * Escape special characters for SOQL LIKE clauses
@@ -455,11 +426,12 @@ export async function updateRecord(
 }
 
 /**
- * Delete a record
+ * Delete a record. One that is already gone counts as deleted.
  */
 export async function deleteRecord(objectType: string, recordId: string): Promise<void> {
     await salesforceRequest(`/services/data/v${API_VERSION}/sobjects/${objectType}/${recordId}`, {
         method: 'DELETE',
+        allowNotFound: true,
     });
 }
 
@@ -578,15 +550,8 @@ export async function getFlowVersions(flowDefinitionId: string): Promise<FlowVer
 /**
  * Delete inactive flow versions
  */
-export async function deleteInactiveFlowVersions(
-    versionIds: string[]
-): Promise<{ deletedCount: number }> {
-    if (versionIds.length === 0) {
-        return { deletedCount: 0 };
-    }
-
-    const deletedCount = await bulkDeleteTooling('Flow', versionIds);
-    return { deletedCount };
+export async function deleteInactiveFlowVersions(versionIds: string[]): Promise<BulkDeleteResult> {
+    return bulkDeleteTooling('Flow', versionIds, new ConnectionRun());
 }
 
 // ============================================================

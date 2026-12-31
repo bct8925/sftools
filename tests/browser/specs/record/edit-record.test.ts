@@ -10,10 +10,11 @@ import {
 /**
  * Test Record Viewer edit and save functionality
  *
- * Test IDs: RV-F-007, RV-F-015, RV-F-019
+ * Test IDs: RV-F-007, RV-F-015, RV-F-019, RV-F-037
  * - RV-F-007: Edit text field - Input accepts text
  * - RV-F-015: Save modified fields - PATCH request, success
  * - RV-F-019: Modified fields highlighted - Visual distinction
+ * - RV-F-037: Save a record that no longer exists - Error shown, edit kept
  */
 describe('EditRecordTest', () => {
     beforeEach(async () => {
@@ -37,8 +38,16 @@ describe('EditRecordTest', () => {
             },
         ]);
 
-        // Mock record update (PATCH)
+        // Mock record updates (PATCH), one of them of a record deleted meanwhile
         router.onUpdateRecord('Account', '001MOCKACCOUNT01');
+        router.addRoute(
+            /\/sobjects\/Account\/001MOCKDELETED01/,
+            {
+                status: 404,
+                data: [{ errorCode: 'NOT_FOUND', message: 'The record no longer exists' }],
+            },
+            'PATCH'
+        );
 
         await setupMocks(router);
     });
@@ -73,5 +82,27 @@ describe('EditRecordTest', () => {
         // Verify status shows saved
         const status = await recordPage.getStatus();
         expect(status.text).toContain('Saved');
+    });
+
+    it('RV-F-037: shows an error when the record no longer exists', async () => {
+        // Setup
+        const { page } = getTestContext();
+        const { recordPage } = createPageObjects(page);
+        const alerts: string[] = [];
+        page.on('dialog', async dialog => {
+            alerts.push(dialog.message());
+            await dialog.accept();
+        });
+        await navigateToRecord('Account', '001MOCKDELETED01');
+        await recordPage.waitForLoad();
+        await recordPage.setFieldValue('Name', 'Updated Name');
+
+        // Test
+        await recordPage.save();
+
+        // Asserts
+        await expect.poll(() => alerts).toHaveLength(1);
+        expect(alerts[0]).toContain('The record no longer exists');
+        expect(await recordPage.isFieldModified('Name')).toBe(true);
     });
 });

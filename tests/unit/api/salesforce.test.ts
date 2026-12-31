@@ -32,7 +32,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { createMockConnection } from '../mocks/salesforce.js';
+import { answerDeleted, createMockConnection } from '../mocks/salesforce.js';
 
 // Mock dependencies
 vi.mock('../../../src/api/salesforce-request.js', () => ({
@@ -389,7 +389,7 @@ describe('salesforce', () => {
                 },
             });
             // Subsequent calls are composite deletes
-            salesforceRequest.mockResolvedValue({ json: { compositeResponse: [] } });
+            salesforceRequest.mockImplementation(answerDeleted);
 
             const result = await deleteAllDebugLogs();
 
@@ -416,7 +416,7 @@ describe('salesforce', () => {
         });
 
         it('SF-U-028: deletes flow versions', async () => {
-            salesforceRequest.mockResolvedValue({ json: { compositeResponse: [] } });
+            salesforceRequest.mockImplementation(answerDeleted);
 
             const result = await deleteInactiveFlowVersions(['301v1', '301v2']);
 
@@ -424,7 +424,7 @@ describe('salesforce', () => {
         });
 
         it('SF-U-023: batches large deletes in 25s', async () => {
-            salesforceRequest.mockResolvedValue({ json: { compositeResponse: [] } });
+            salesforceRequest.mockImplementation(answerDeleted);
             const ids = Array.from({ length: 50 }, (_, i) => `301v${i}`);
 
             const result = await deleteInactiveFlowVersions(ids);
@@ -810,7 +810,7 @@ describe('salesforce', () => {
                 .mockResolvedValueOnce({
                     json: { records: Array.from({ length: 30 }, (_, i) => ({ Id: `7tf${i}` })) },
                 })
-                .mockResolvedValue({ json: { compositeResponse: [] } });
+                .mockImplementation(answerDeleted);
 
             const result = await deleteAllTraceFlags();
 

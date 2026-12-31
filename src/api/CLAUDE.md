@@ -16,6 +16,7 @@ api/
 ├── fetch.ts               # Requests from a page to Salesforce
 ├── bulk-query.ts          # Bulk API v2 query export
 ├── debug-logs.ts          # Trace flags & debug logs
+├── bulk-delete.ts         # Bulk delete through the Tooling API
 ├── streaming.ts           # Streaming channel discovery
 └── cors-detection.ts      # CORS error detection
 ```
@@ -107,6 +108,10 @@ try {
 // 401 errors trigger auth expiration flow
 // Other errors throw with Salesforce error message
 ```
+
+A 404 throws like any other error. When "not found" is a normal answer, pass
+`allowNotFound: true`: the 404 is returned with a null `json` and `text`. `deleteRecord` does
+this, because a record that is already gone counts as deleted.
 
 ### connection-run.ts - One Connection for a Whole Run
 
@@ -398,7 +403,7 @@ await enableTraceFlagForUser(userId);
 
 // Delete all trace flags
 const result = await deleteAllTraceFlags();
-// Returns: { deletedCount }
+// Returns: { deletedCount, failures: [{ id, message }] }
 ```
 
 #### Debug Log Operations
@@ -412,6 +417,7 @@ const stats = await getDebugLogStats();
 // Delete specific logs
 await deleteDebugLogs(['07Lxx000000001', '07Lxx000000002']);
 // Uses Tooling API composite endpoint (batches of 25)
+// Returns: { deletedCount, failures: [{ id, message }] }
 
 // Delete all logs
 await deleteAllDebugLogs();
@@ -434,6 +440,12 @@ const logs = await getDebugLogsSince('2024-01-01T00:00:00.000Z');
 const body = await getLogBody('07Lxx000000001');
 // Returns plain text log content
 ```
+
+### bulk-delete.ts - Bulk Delete
+
+`bulkDeleteTooling(sobjectType, ids, run)` is the one bulk delete for Tooling API records. Salesforce
+can refuse some rows and delete the others, so callers must check `failures`. Show the result with
+`buildBulkDeleteReport()` from `src/lib/bulk-delete-report.ts`.
 
 ### streaming.ts - Streaming Channel Discovery
 
@@ -738,5 +750,6 @@ try {
 | `fetch.ts` | Requests to Salesforce | `smartFetch` |
 | `bulk-query.ts` | Bulk API v2 query export | `createBulkQueryJob`, `executeBulkQueryExport` |
 | `debug-logs.ts` | Trace flags & debug logs | `ensureTraceFlag`, `getDebugLogStats`, `deleteDebugLogs`, `getDebugLogsSince`, `getLogBody` |
+| `bulk-delete.ts` | Bulk delete through the Tooling API | `bulkDeleteTooling` |
 | `streaming.ts` | Streaming channel discovery | `getAllStreamingChannels`, `publishPlatformEvent` |
 | `cors-detection.ts` | CORS error detection | `isCorsError`, `showCorsErrorModal` |

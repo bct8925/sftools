@@ -105,8 +105,7 @@ export async function getBulkIngestJobStatus(
         `/services/data/v${API_VERSION}/jobs/ingest/${jobId}`,
         { run }
     );
-    // salesforceRequest lets a 404 through, with an error list for a body
-    if (!response.json?.state) {
+    if (!response.json) {
         throw new Error(`No job status returned for job ${jobId}`);
     }
     return response.json;
@@ -155,10 +154,6 @@ async function fetchResultCsv(
             run,
         }
     );
-    // salesforceRequest lets a 404 through; its body is an error, not result rows
-    if (response.status === 404) {
-        throw new Error(`No ${endpoint} found for job ${jobId}`);
-    }
     return response.text ?? '';
 }
 

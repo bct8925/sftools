@@ -13,6 +13,7 @@ import {
     isProxyConnected,
     getProxyInfo,
 } from './native-messaging';
+import { sendThroughProxy } from './proxy-route';
 import {
     canReachTokenEndpoint,
     exchangeCodeForTokens,
@@ -260,48 +261,10 @@ function proxyRequired<T extends BackgroundRequest>(
     };
 }
 
-// Origins the proxy could not connect to, and when to try it for them again
-const PROXY_UNREACHABLE_RETRY_MS = 30000;
-const proxyRetryTimes = new Map<string, number>();
-
 // Uploads, slow queries and Apex can take minutes, and a timed-out request is never sent again.
 // Chrome stops the service worker when one request takes over 5 minutes, so end before that
 // to still tell the user what happened.
 const SALESFORCE_TIMEOUT_MS = 4 * 60 * 1000;
-
-/**
- * Send a request through the proxy, or return null when it is safe to send it directly:
- * the proxy never got it, or never connected to Salesforce (`notSent`). Any other failure
- * may have reached Salesforce, so it is thrown or answered as it is and never sent again.
- */
-async function sendThroughProxy(
-    url: string,
-    options: FetchRequest['options'],
-    headers: Record<string, string>
-): Promise<ProxyResponse | null> {
-    const { origin } = new URL(url);
-    if (!isProxyConnected() || Date.now() < (proxyRetryTimes.get(origin) ?? 0)) return null;
-
-    try {
-        const response = await sendProxyRequest(
-            {
-                type: 'rest',
-                url,
-                method: options.method,
-                headers,
-                body: options.body,
-            },
-            SALESFORCE_TIMEOUT_MS
-        );
-        if (!response.notSent) return response;
-
-        proxyRetryTimes.set(origin, Date.now() + PROXY_UNREACHABLE_RETRY_MS);
-        return null;
-    } catch (error) {
-        if (error instanceof MaybeSentError) throw error;
-        return null;
-    }
-}
 
 /**
  * Probe the org's unauthenticated REST versions endpoint.
@@ -498,7 +461,6 @@ async function handle401WithRefresh(
 // Message Handlers
 // ============================================================================
 
-// The one place a request's route is chosen: the proxy when it is connected, else directly
 const handlers: Record<string, (request: BackgroundRequest) => Promise<ProxyResponse>> = {
     fetch: async (request: BackgroundRequest) => {
         const req = request as FetchRequest;
@@ -506,7 +468,15 @@ const handlers: Record<string, (request: BackgroundRequest) => Promise<ProxyResp
         return fetchWithRetry(
             withDpop(
                 async headers =>
-                    (await sendThroughProxy(req.url, req.options, headers)) ??
+                    (await sendThroughProxy(
+                        {
+                            url: req.url,
+                            method: req.options.method,
+                            headers,
+                            body: req.options.body,
+                        },
+                        SALESFORCE_TIMEOUT_MS
+                    )) ??
                     fetch(req.url, {
                         ...req.options,
                         headers,
@@ -543,9 +513,10 @@ const handlers: Record<string, (request: BackgroundRequest) => Promise<ProxyResp
         return Promise.resolve({ success: true });
     },
 
-    checkProxyConnection: () => {
-        const info = getProxyInfo();
-        return Promise.resolve({ success: true, ...info });
+    // Sign-in asks this to choose its flow, so a proxy that is still starting must count
+    checkProxyConnection: async () => {
+        await startupRoutable;
+        return { success: true, ...getProxyInfo() };
     },
 
     // Thumbprint of the DPoP key, sent as dpop_jkt on /authorize (the key lives here)
@@ -566,8 +537,9 @@ const handlers: Record<string, (request: BackgroundRequest) => Promise<ProxyResp
         return { success: true, ...getProxyInfo() };
     },
 
-    tokenExchange: (request: BackgroundRequest) => {
+    tokenExchange: async (request: BackgroundRequest) => {
         const req = request as TokenExchangeRequest;
+        await startupRoutable;
         return exchangeCodeForTokens(
             req.code,
             req.redirectUri,

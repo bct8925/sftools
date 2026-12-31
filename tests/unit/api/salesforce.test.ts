@@ -32,7 +32,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { createMockConnection } from '../mocks/salesforce.js';
+import { answerDeleted, createMockConnection } from '../mocks/salesforce.js';
 
 // Mock dependencies
 vi.mock('../../../src/api/salesforce-request.js', () => ({
@@ -389,7 +389,7 @@ describe('salesforce', () => {
                 },
             });
             // Subsequent calls are composite deletes
-            salesforceRequest.mockResolvedValue({ json: { compositeResponse: [] } });
+            salesforceRequest.mockImplementation(answerDeleted);
 
             const result = await deleteAllDebugLogs();
 
@@ -416,7 +416,7 @@ describe('salesforce', () => {
         });
 
         it('SF-U-028: deletes flow versions', async () => {
-            salesforceRequest.mockResolvedValue({ json: { compositeResponse: [] } });
+            salesforceRequest.mockImplementation(answerDeleted);
 
             const result = await deleteInactiveFlowVersions(['301v1', '301v2']);
 
@@ -424,7 +424,7 @@ describe('salesforce', () => {
         });
 
         it('SF-U-023: batches large deletes in 25s', async () => {
-            salesforceRequest.mockResolvedValue({ json: { compositeResponse: [] } });
+            salesforceRequest.mockImplementation(answerDeleted);
             const ids = Array.from({ length: 50 }, (_, i) => `301v${i}`);
 
             const result = await deleteInactiveFlowVersions(ids);
@@ -810,7 +810,7 @@ describe('salesforce', () => {
                 .mockResolvedValueOnce({
                     json: { records: Array.from({ length: 30 }, (_, i) => ({ Id: `7tf${i}` })) },
                 })
-                .mockResolvedValue({ json: { compositeResponse: [] } });
+                .mockImplementation(answerDeleted);
 
             const result = await deleteAllTraceFlags();
 
@@ -1120,7 +1120,10 @@ describe('salesforce', () => {
         it('SF-U-022: patches field with new formula', async () => {
             salesforceRequest.mockResolvedValue({ json: {} });
 
-            await updateFormulaField('00N789', 'NEW_FORMULA()', { type: 'Text', length: 100 });
+            await updateFormulaField('Account', '00N789', 'NEW_FORMULA()', {
+                type: 'Text',
+                length: 100,
+            });
 
             expect(salesforceRequest).toHaveBeenCalledWith(
                 expect.stringContaining('/tooling/sobjects/CustomField/00N789'),
@@ -1135,7 +1138,7 @@ describe('salesforce', () => {
             salesforceRequest.mockResolvedValue({ json: {} });
 
             const existingMetadata = { type: 'Number', scale: 2, precision: 18 };
-            await updateFormulaField('00Nabc', 'Amount * 1.1', existingMetadata);
+            await updateFormulaField('Account', '00Nabc', 'Amount * 1.1', existingMetadata);
 
             const callBody = JSON.parse(salesforceRequest.mock.calls[0][1].body);
             expect(callBody.Metadata).toEqual({

@@ -12,6 +12,16 @@ export interface PlatformStorage {
     get(keys?: string | string[] | null): Promise<StorageItems>;
     set(items: StorageItems): Promise<void>;
     remove(keys: string | string[]): Promise<void>;
+    /**
+     * Read, change and save `keys` as one step, so overlapping changes from other windows
+     * are kept. `change` gets the saved values and returns the ones to save, or null to save
+     * nothing. It may run more than once, so it must be synchronous and change nothing itself.
+     * @returns the values of `keys` as saved
+     */
+    change(
+        keys: string[],
+        change: (saved: StorageItems) => StorageItems | null
+    ): Promise<StorageItems>;
     /** Subscribe to storage changes. Returns an unsubscribe function. */
     onChanged(listener: (changes: StorageChanges) => void): () => void;
 }

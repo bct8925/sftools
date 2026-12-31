@@ -19,18 +19,17 @@ describe('Debug Logs Cleanup', () => {
     beforeEach(async () => {
         const router = new MockRouter();
 
-        // Mock DELETE requests for trace flags - returns success
+        // Mock bulk deletes of up to 5 rows - every row is deleted
         router.addRoute(
-            /\/tooling\/(composite\/sobjects|sobjects\/TraceFlag)/,
-            { success: true },
-            'DELETE'
-        );
-
-        // Mock DELETE requests for debug logs - returns success
-        router.addRoute(
-            /\/tooling\/(composite\/sobjects|sobjects\/ApexLog)/,
-            { success: true },
-            'DELETE'
+            /\/tooling\/composite/,
+            {
+                compositeResponse: Array.from({ length: 5 }, (_, i) => ({
+                    referenceId: `delete_${i}`,
+                    httpStatusCode: 204,
+                    body: null,
+                })),
+            },
+            'POST'
         );
 
         // Mock query for existing trace flags
@@ -118,8 +117,6 @@ describe('Debug Logs Cleanup', () => {
         await page.waitForTimeout(500);
 
         // Check that status updated
-        await debugLogsTab.waitForDeleteStatus();
-        const statusText = await debugLogsTab.getDeleteStatusText();
-        expect(statusText).toContain('Deleted');
+        await page.getByRole('alert').filter({ hasText: 'Deleted 5 logs' }).waitFor();
     });
 });

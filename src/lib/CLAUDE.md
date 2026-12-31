@@ -119,39 +119,28 @@ const unsubscribe = onThemeChange(() => {
 
 ### history-manager.ts - History & Favorites
 
-Manages query and apex history with favorites.
+Keeps the history and favorites of Query, Apex and REST API.
 
 ```typescript
-import { HistoryManager, type HistoryEntry } from '../lib/history-manager';
+import { HistoryManager, getMostRecentContent, QUERY_HISTORY } from '../lib/history-manager';
 
-interface HistoryEntry {
-  id: string;
-  content: string;
-  label?: string;
-  timestamp: number;
-  isFavorite: boolean;
-}
+// APEX_HISTORY and REST_API_HISTORY are the other two sources
+const { storageKeys, contentProperty } = QUERY_HISTORY;
+const manager = new HistoryManager(storageKeys, { contentProperty });
 
-// Create manager for a specific type
-const history = new HistoryManager('query'); // or 'apex'
+await manager.saveToHistory('SELECT Id FROM Account', { objectName: 'Account' });
+await manager.addToFavorites('SELECT Id FROM Account', 'All Accounts');
+await manager.removeFromHistory(id);
+await manager.removeFromFavorites(id);
 
-// Add entry
-await history.addEntry({
-  content: 'SELECT Id FROM Account',
-  label: 'All Accounts' // Optional
-});
+// manager.history and manager.favorites hold the lists as of the last load or change
+await manager.load();
 
-// Get recent entries
-const entries = await history.getHistory(10); // limit
-
-// Favorites
-await history.addFavorite({ content: '...', label: 'My Query' });
-await history.removeFavorite(entryId);
-const favorites = await history.getFavorites();
-
-// Search
-const results = await history.search('account');
+// The item used last, from history or favorites; undefined when both are empty
+const lastQuery = await getMostRecentContent(QUERY_HISTORY);
 ```
+
+Several windows can be open, so every write goes through `storage.change` (`src/platform`), which changes the lists as they are stored now. Never `storage.set` them from memory: that undoes another window's save.
 
 ## Adding New Utilities
 

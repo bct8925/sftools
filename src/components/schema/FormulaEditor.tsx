@@ -563,7 +563,12 @@ export function FormulaEditor({
         setStatus({ text: 'Saving...', type: '' });
 
         try {
-            await updateFormulaField(fieldMetadata.id, currentFormula, fieldMetadata.metadata);
+            await updateFormulaField(
+                objectName,
+                fieldMetadata.id,
+                currentFormula,
+                fieldMetadata.metadata
+            );
             setStatus({ text: 'Formula saved successfully!', type: 'success' });
 
             // Close modal after brief delay

@@ -1,6 +1,6 @@
 import { forwardRef } from 'react';
 import { ScriptHistory, type ScriptHistoryRef } from '../script-list/ScriptHistory';
-import type { HistoryEntry } from '../../lib/history-manager';
+import { QUERY_HISTORY, type HistoryEntry } from '../../lib/history-manager';
 import { formatCompactNumber } from '../../lib/text-utils';
 import styles from './QueryTab.module.css';
 
@@ -20,8 +20,7 @@ export const QueryHistory = forwardRef<ScriptHistoryRef, QueryHistoryProps>(
     ({ onSelectQuery }, ref) => (
         <ScriptHistory
             ref={ref}
-            storageKeys={{ history: 'queryHistory', favorites: 'queryFavorites' }}
-            contentProperty="query"
+            {...QUERY_HISTORY}
             getContent={item => (item as QueryHistoryEntry).query}
             getPreview={query => query.replace(/\s+/g, ' ').trim()}
             emptyHistoryMessage={

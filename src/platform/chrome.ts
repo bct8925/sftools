@@ -4,6 +4,8 @@
 import type { HostMessage, StorageChanges } from './protocol';
 import type { Platform, PlatformStorage, RecordLaunchParams, StorageItems } from './types';
 
+const STORAGE_LOCK = 'sftools:storage';
+
 const storage: PlatformStorage = {
     async get(keys?: string | string[] | null): Promise<StorageItems> {
         return (await chrome.storage.local.get(keys ?? null)) as StorageItems;
@@ -13,6 +15,18 @@ const storage: PlatformStorage = {
     },
     async remove(keys: string | string[]): Promise<void> {
         await chrome.storage.local.remove(keys);
+    },
+    // LADR: A Web Lock, shared by everything on the extension's origin, runs the changes one at a
+    // time
+    async change(keys, change): Promise<StorageItems> {
+        return navigator.locks.request(STORAGE_LOCK, async () => {
+            const saved = await storage.get(keys);
+            const changed = change(saved);
+            if (!changed) return saved;
+
+            await storage.set(changed);
+            return { ...saved, ...changed };
+        });
     },
     onChanged(listener: (changes: StorageChanges) => void): () => void {
         if (typeof chrome === 'undefined' || !chrome.storage?.onChanged) return () => {};

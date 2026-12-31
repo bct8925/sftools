@@ -2,41 +2,29 @@
 // and the VS Code extension each map to their own completion items.
 import { parseQuery } from '@jetstreamapp/soql-parser-js';
 import type { CompletionKind, CompletionSource, CompletionSuggestion } from '../lib/completion';
-import type {
-    FieldDescribe,
-    DescribeGlobalResult,
-    ObjectDescribeResult,
-} from '../types/salesforce';
-import { getGlobalDescribe, getObjectDescribe } from './salesforce';
+import type { FieldDescribe, ObjectDescribeResult, SObjectDescribe } from '../types/salesforce';
+import { isStoppedRead } from './connection-run';
+import { getGlobalDescribe, getObjectDescribe } from './describe-cache';
 
+// How long to leave a describe that failed before asking for it again
+const RETRY_DELAY_MS = 30_000;
+
+// LADR: Module state. It holds no describes: the describe cache answers repeat calls from memory,
+// so a refresh anywhere reaches the next suggestion.
 interface AutocompleteState {
     active: boolean;
-    globalDescribe: DescribeGlobalResult | null;
-    globalDescribePromise: Promise<DescribeGlobalResult | null> | null;
+    /** LADR: Last FROM object that could be read, since a half-typed query often can't be parsed */
     fromObject: string | null;
-    fromObjectLoadId: number;
-    fields: FieldDescribe[];
-    relationships: Map<string, RelationshipMetadata>;
-    // LADR: In-memory describe results for this connection, keyed by lowercase object name.
-    // getObjectDescribe() reads (and on a miss rewrites) the whole per-connection
-    // describe cache in storage, so calling it on every keystroke is expensive.
-    describes: Map<string, Promise<ObjectDescribeResult | null>>;
-}
-
-interface RelationshipMetadata {
-    targetObject: string;
-    relationshipName: string;
+    /**
+     * LADR: When each describe last failed, so that a wrong name isn't asked for on every keystroke
+     */
+    failedAt: Map<string, number>;
 }
 
 const state: AutocompleteState = {
     active: false,
-    globalDescribe: null,
-    globalDescribePromise: null,
     fromObject: null,
-    fromObjectLoadId: 0,
-    fields: [],
-    relationships: new Map(),
-    describes: new Map(),
+    failedAt: new Map(),
 };
 
 interface KeywordDefinition {
@@ -237,36 +225,40 @@ function getCompletionKind(field: FieldDescribe): CompletionKind {
     return 'field';
 }
 
-// Describe an object once per connection. Concurrent and repeat callers share one
-// promise; failures resolve to null and are retried on the next request.
-function describeObject(objectName: string): Promise<ObjectDescribeResult | null> {
-    const key = objectName.toLowerCase();
-    const existing = state.describes.get(key);
-    if (existing) return existing;
+// Load a describe for suggestions, which go on without it when it fails
+async function loadDescribe<T>(name: string, load: () => Promise<T>): Promise<T | null> {
+    const { failedAt } = state;
+    if (Date.now() - (failedAt.get(name) ?? -Infinity) < RETRY_DELAY_MS) return null;
 
-    const describes = state.describes;
-    const promise = getObjectDescribe(objectName)
-        .then(result => result ?? null)
-        .catch(error => {
-            console.error('Failed to load object describe:', error);
-            // Allow a retry later, unless the connection changed in the meantime
-            if (describes.get(key) === promise) describes.delete(key);
-            return null;
-        });
-    describes.set(key, promise);
-    return promise;
+    try {
+        return await load();
+    } catch (error) {
+        // LADR: The user switched org, so nothing is wrong with this object
+        if (isStoppedRead(error)) return null;
+
+        console.error(`Failed to load ${name} describe:`, error);
+        failedAt.set(name, Date.now());
+        return null;
+    }
+}
+
+function describeObject(objectName: string): Promise<ObjectDescribeResult | null> {
+    return loadDescribe(objectName, () => getObjectDescribe(objectName));
+}
+
+async function getObjects(): Promise<SObjectDescribe[]> {
+    const describe = await loadDescribe('global', () => getGlobalDescribe());
+    return describe?.sobjects ?? [];
 }
 
 // LADR: Map a FROM name to the org's spelling of it. Returns null for a name that is only the
 // start of a known object (the user is still typing it, e.g. "Acc"), so each keystroke
 // doesn't fire a describe request. Unknown names are passed through, since the cached
 // global describe may predate a newly created object.
-function resolveObjectName(objectName: string): string | null {
-    const sobjects = state.globalDescribe?.sobjects;
-    if (!sobjects?.length) return objectName;
+async function resolveObjectName(objectName: string): Promise<string | null> {
     const lower = objectName.toLowerCase();
     let isPrefix = false;
-    for (const obj of sobjects) {
+    for (const obj of await getObjects()) {
         const name = obj.name.toLowerCase();
         if (name === lower) return obj.name;
         if (name.startsWith(lower)) isPrefix = true;
@@ -274,68 +266,25 @@ function resolveObjectName(objectName: string): string | null {
     return isPrefix ? null : objectName;
 }
 
+// LADR: Related objects are described only when the user traverses into them: describing every
+// lookup target up front (hundreds for objects like Task) froze the extension.
 async function resolveRelationshipChain(
     baseObject: string,
     chain: string[]
 ): Promise<string | null> {
     let currentObject = baseObject;
 
-    for (const [index, relationshipName] of chain.entries()) {
-        // LADR: The relationship map only describes the FROM object, so it applies to the first hop
-        const cached =
-            index === 0 ? state.relationships.get(relationshipName.toLowerCase()) : undefined;
-        if (cached) {
-            currentObject = cached.targetObject;
-            continue;
-        }
-
+    for (const relationshipName of chain) {
         const describe = await describeObject(currentObject);
-        if (!describe?.fields) return null;
-
-        const field = describe.fields.find(
+        const field = describe?.fields.find(
             f => f.relationshipName?.toLowerCase() === relationshipName.toLowerCase()
         );
-
         if (!field?.referenceTo?.length) return null;
 
         currentObject = field.referenceTo[0];
     }
 
     return currentObject;
-}
-
-async function loadFromObject(objectName: string): Promise<void> {
-    if (!objectName) return;
-
-    // Increment load ID and capture for stale request detection
-    const thisLoadId = ++state.fromObjectLoadId;
-
-    state.fromObject = objectName;
-    state.fields = [];
-    state.relationships.clear();
-
-    const describe = await describeObject(objectName);
-
-    // Discard if a newer request started while we were loading
-    if (thisLoadId !== state.fromObjectLoadId) return;
-
-    if (!describe?.fields) return;
-
-    state.fields = describe.fields;
-
-    // LADR: Build the relationship map from the FROM object's own lookups. Related objects are
-    // described lazily when the user traverses into them: describing every lookup target
-    // up front (hundreds for objects like Task) froze the extension.
-    for (const refField of state.fields) {
-        if (refField.type === 'reference' && refField.relationshipName) {
-            const targetObject = refField.referenceTo?.[0];
-            if (!targetObject) continue;
-            state.relationships.set(refField.relationshipName.toLowerCase(), {
-                targetObject,
-                relationshipName: refField.relationshipName,
-            });
-        }
-    }
 }
 
 function buildFieldSuggestions(
@@ -352,17 +301,20 @@ function buildFieldSuggestions(
     }));
 }
 
-function buildRelationshipSuggestions(): CompletionSuggestion[] {
+function buildRelationshipSuggestions(fields: FieldDescribe[]): CompletionSuggestion[] {
     const suggestions: CompletionSuggestion[] = [];
 
-    for (const [_key, rel] of state.relationships) {
+    for (const { type, relationshipName, referenceTo } of fields) {
+        const target = referenceTo?.[0];
+        if (type !== 'reference' || !relationshipName || !target) continue;
+
         suggestions.push({
-            label: rel.relationshipName,
+            label: relationshipName,
             kind: 'module',
-            detail: `→ ${rel.targetObject}`,
-            documentation: `Access fields from related ${rel.targetObject} record`,
-            insertText: rel.relationshipName,
-            sortText: `2_${rel.relationshipName}`,
+            detail: `→ ${target}`,
+            documentation: `Access fields from related ${target} record`,
+            insertText: relationshipName,
+            sortText: `2_${relationshipName}`,
         });
     }
 
@@ -370,30 +322,7 @@ function buildRelationshipSuggestions(): CompletionSuggestion[] {
 }
 
 async function buildObjectSuggestions(): Promise<CompletionSuggestion[]> {
-    // Lazy load global describe on first need (cached in storage per-connection)
-    if (!state.globalDescribe) {
-        if (state.globalDescribePromise) {
-            await state.globalDescribePromise;
-        } else {
-            state.globalDescribePromise = getGlobalDescribe()
-                .then(result => {
-                    state.globalDescribe = result;
-                    return result;
-                })
-                .catch(error => {
-                    console.error('Failed to load global describe:', error);
-                    return null;
-                })
-                .finally(() => {
-                    state.globalDescribePromise = null;
-                });
-            await state.globalDescribePromise;
-        }
-    }
-
-    if (!state.globalDescribe?.sobjects) return [];
-
-    return state.globalDescribe.sobjects
+    return (await getObjects())
         .filter(obj => obj.queryable)
         .map(obj => ({
             label: obj.name,
@@ -466,47 +395,29 @@ export async function getSoqlCompletions(
 
     // Extract FROM object, skipping names the org doesn't have (e.g. half-typed)
     const parsedFrom = extractFromObject(text);
-    const fromObject = parsedFrom ? resolveObjectName(parsedFrom) : null;
-
-    if (fromObject && fromObject !== state.fromObject) {
-        await loadFromObject(fromObject);
+    const resolvedFrom = parsedFrom ? await resolveObjectName(parsedFrom) : null;
+    if (resolvedFrom) {
+        state.fromObject = resolvedFrom;
     }
+    const { fromObject } = state;
 
     const clause = detectClause(text, offset);
     const dotChain = extractDotChain(text, offset);
 
-    let suggestions: CompletionSuggestion[] = [];
-
     if (dotChain) {
-        if (!state.fromObject) {
-            return [];
-        }
+        const target = fromObject && (await resolveRelationshipChain(fromObject, dotChain));
+        const describe = target ? await describeObject(target) : null;
+        if (!describe) return [];
 
-        const targetObject = await resolveRelationshipChain(state.fromObject, dotChain);
-        if (targetObject) {
-            const describe = await describeObject(targetObject);
-            if (describe?.fields) {
-                suggestions = buildFieldSuggestions(describe.fields);
-
-                const targetRefs = describe.fields.filter(
-                    f => f.type === 'reference' && f.relationshipName
-                );
-                for (const ref of targetRefs) {
-                    if (ref.relationshipName) {
-                        suggestions.push({
-                            label: ref.relationshipName,
-                            kind: 'module',
-                            detail: `→ ${ref.referenceTo?.[0] || 'Object'}`,
-                            documentation: `Access fields from related ${ref.referenceTo?.[0]} record`,
-                            insertText: ref.relationshipName,
-                            sortText: `2_${ref.relationshipName}`,
-                        });
-                    }
-                }
-            }
-        }
-        return suggestions;
+        return [
+            ...buildFieldSuggestions(describe.fields),
+            ...buildRelationshipSuggestions(describe.fields),
+        ];
     }
+
+    let suggestions: CompletionSuggestion[] = [];
+    const fromDescribe = fromObject ? await describeObject(fromObject) : null;
+    const fields = fromDescribe?.fields ?? [];
 
     switch (clause) {
         case 'FROM':
@@ -514,10 +425,10 @@ export async function getSoqlCompletions(
             break;
 
         case 'SELECT':
-            if (state.fields.length > 0) {
+            if (fields.length > 0) {
                 suggestions = [
-                    ...buildFieldSuggestions(state.fields),
-                    ...buildRelationshipSuggestions(),
+                    ...buildFieldSuggestions(fields),
+                    ...buildRelationshipSuggestions(fields),
                     ...buildAggregateSuggestions(),
                 ];
             } else {
@@ -531,10 +442,10 @@ export async function getSoqlCompletions(
 
         case 'WHERE':
         case 'HAVING':
-            if (state.fields.length > 0) {
+            if (fields.length > 0) {
                 suggestions = [
-                    ...buildFieldSuggestions(state.fields),
-                    ...buildRelationshipSuggestions(),
+                    ...buildFieldSuggestions(fields),
+                    ...buildRelationshipSuggestions(fields),
                     ...buildDateLiteralSuggestions(),
                 ];
             }
@@ -542,10 +453,10 @@ export async function getSoqlCompletions(
 
         case 'ORDER BY':
         case 'GROUP BY':
-            if (state.fields.length > 0) {
+            if (fields.length > 0) {
                 suggestions = [
-                    ...buildFieldSuggestions(state.fields),
-                    ...buildRelationshipSuggestions(),
+                    ...buildFieldSuggestions(fields),
+                    ...buildRelationshipSuggestions(fields),
                 ];
             }
             break;
@@ -572,10 +483,5 @@ export function deactivateSOQLAutocomplete(): void {
 // Clear state (on connection change)
 export function clearState(): void {
     state.fromObject = null;
-    state.fields = [];
-    state.relationships.clear();
-    state.globalDescribe = null;
-    state.globalDescribePromise = null;
-    state.fromObjectLoadId++;
-    state.describes = new Map();
+    state.failedAt = new Map();
 }

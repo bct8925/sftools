@@ -118,14 +118,16 @@ function ConnectionManager() {
 
 ### Confirming a Switch
 
-`setActiveConnection(conn)` first asks the user when a Tool holds unsaved changes (`useUnsavedChanges`), and does nothing if they cancel. `null`, removal and storage updates change the Active Connection without asking, so a Tool that keeps data from a Connection must still refuse to write it to another one.
+`setActiveConnection(conn)` first asks the user when a Tool holds unsaved changes (`useUnsavedChanges`), and does nothing if they cancel. `null` and removal disconnect the page without asking, so a Tool that keeps data from a Connection must still refuse to write it to another one.
 
 ### Connection Auto-Selection
 
 `refreshConnections()` centralizes all initialization and auto-selection logic:
 - Loads connections from Chrome storage
 - If an active connection ID is stored, selects it
-- If no active connection, auto-selects the most recently used connection
+- When the page had no connections before, picks the default org (VS Code) or the most recently used connection
+- After the active connection is removed, stays disconnected until the user picks one (ADR 0020)
+- With `fixedConnectionId` (the Record Viewer), uses that connection or none
 - Handles both initial load and cross-tab sync scenarios
 
 ### Session Check on Open

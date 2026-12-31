@@ -1,6 +1,7 @@
-import type { QueryResult } from '../types/salesforce';
+import type { BulkDeleteResult, QueryResult } from '../types/salesforce';
 import { getNowISO, getISODateFromNow, getFutureDate } from '../lib/date-utils';
 import { API_VERSION } from './constants';
+import { bulkDeleteTooling } from './bulk-delete';
 import { ConnectionRun } from './connection-run';
 import { salesforceRequest } from './salesforce-request';
 
@@ -48,37 +49,6 @@ export interface DebugLogEntry {
     Request: string;
     Status: string;
     StartTime: string;
-}
-
-/** LADR: Batches deletes into groups of 25 (Tooling API composite limit) */
-async function bulkDeleteTooling(
-    sobjectType: string,
-    ids: string[],
-    run: ConnectionRun
-): Promise<number> {
-    let deletedCount = 0;
-    const batchSize = 25;
-
-    for (let i = 0; i < ids.length; i += batchSize) {
-        const batch = ids.slice(i, i + batchSize);
-        const compositeRequest = {
-            allOrNone: false,
-            compositeRequest: batch.map((id, idx) => ({
-                method: 'DELETE',
-                url: `/services/data/v${API_VERSION}/tooling/sobjects/${sobjectType}/${id}`,
-                referenceId: `delete_${idx}`,
-            })),
-        };
-
-        await salesforceRequest(`/services/data/v${API_VERSION}/tooling/composite`, {
-            run,
-            method: 'POST',
-            body: JSON.stringify(compositeRequest),
-        });
-        deletedCount += batch.length;
-    }
-
-    return deletedCount;
 }
 
 async function getOrCreateDebugLevel(run: ConnectionRun): Promise<string> {
@@ -220,17 +190,12 @@ export async function getDebugLogStats(run = new ConnectionRun()): Promise<Debug
 export async function deleteDebugLogs(
     logIds: string[],
     run = new ConnectionRun()
-): Promise<{ deletedCount: number }> {
-    if (logIds.length === 0) {
-        return { deletedCount: 0 };
-    }
-
-    const deletedCount = await bulkDeleteTooling('ApexLog', logIds, run);
-    return { deletedCount };
+): Promise<BulkDeleteResult> {
+    return bulkDeleteTooling('ApexLog', logIds, run);
 }
 
 /** @deprecated Use getDebugLogStats() + deleteDebugLogs() for better UX */
-export async function deleteAllDebugLogs(): Promise<{ deletedCount: number }> {
+export async function deleteAllDebugLogs(): Promise<BulkDeleteResult> {
     const run = new ConnectionRun({ changesData: true });
     const stats = await getDebugLogStats(run);
     return deleteDebugLogs(stats.logIds, run);
@@ -286,7 +251,7 @@ export async function enableTraceFlagForUser(
     return createResponse.json?.id ?? '';
 }
 
-export async function deleteAllTraceFlags(): Promise<{ deletedCount: number }> {
+export async function deleteAllTraceFlags(): Promise<BulkDeleteResult> {
     const run = new ConnectionRun({ changesData: true });
     const query = encodeURIComponent('SELECT Id FROM TraceFlag');
     const response = await salesforceRequest<QueryResult<{ Id: string }>>(
@@ -295,12 +260,7 @@ export async function deleteAllTraceFlags(): Promise<{ deletedCount: number }> {
     );
 
     const flagIds = (response.json?.records ?? []).map(f => f.Id);
-    if (flagIds.length === 0) {
-        return { deletedCount: 0 };
-    }
-
-    const deletedCount = await bulkDeleteTooling('TraceFlag', flagIds, run);
-    return { deletedCount };
+    return bulkDeleteTooling('TraceFlag', flagIds, run);
 }
 
 export async function getDebugLogsSince(

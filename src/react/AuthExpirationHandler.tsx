@@ -1,34 +1,28 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useConnection } from '../contexts/ConnectionContext';
-import { onAuthExpired, loadConnections, getSessionType } from '../auth/auth';
+import { onAuthExpired, getSessionType } from '../auth/auth';
 import { startAuthorizationWithLegacyOffer } from '../auth/start-authorization';
 import { Modal } from '../components/modal/Modal';
 import { getPlatform } from '../platform';
-import type { SalesforceConnection } from '../types/salesforce';
 import styles from './AuthExpirationHandler.module.css';
 
 export function AuthExpirationHandler() {
-    const { setActiveConnection, removeConnection } = useConnection();
-    const [isOpen, setIsOpen] = useState(false);
-    const [expiredConnection, setExpiredConnection] = useState<SalesforceConnection | null>(null);
-    const isOpenRef = useRef(false);
+    const { connections, removeConnection } = useConnection();
+    const [expiredId, setExpiredId] = useState<string | null>(null);
+    const expiredConnection = connections.find(c => c.id === expiredId) ?? null;
 
     useEffect(() => {
-        isOpenRef.current = isOpen;
-    }, [isOpen]);
-
-    useEffect(() => {
-        onAuthExpired(async expiredConnectionId => {
-            // LADR: Prevent duplicate modals using ref (no dependency on isOpen)
-            if (isOpenRef.current) return;
-
-            const connections = await loadConnections();
-            const connection = connections.find(c => c.id === expiredConnectionId) || null;
-
-            setExpiredConnection(connection);
-            setIsOpen(true);
-        });
+        // Keep the first one while its prompt is open
+        onAuthExpired(connectionId => setExpiredId(current => current ?? connectionId));
     }, []);
+
+    // LADR: A connection removed meanwhile can't be re-authorized or deleted, so drop its prompt
+    // for good
+    useEffect(() => {
+        if (expiredId && !expiredConnection) {
+            setExpiredId(null);
+        }
+    }, [expiredId, expiredConnection]);
 
     const handleReauthorize = useCallback(async () => {
         if (!expiredConnection) return;
@@ -42,33 +36,30 @@ export function AuthExpirationHandler() {
         );
         if (!started) return;
 
-        setIsOpen(false);
+        setExpiredId(null);
     }, [expiredConnection]);
 
     const handleDelete = useCallback(async () => {
         if (!expiredConnection) return;
 
-        // Clear active connection first
-        await setActiveConnection(null);
         await removeConnection(expiredConnection.id);
 
-        setIsOpen(false);
-    }, [expiredConnection, setActiveConnection, removeConnection]);
+        setExpiredId(null);
+    }, [expiredConnection, removeConnection]);
 
     const handleDismiss = useCallback(() => {
-        setIsOpen(false);
+        setExpiredId(null);
     }, []);
 
-    const connectionLabel = expiredConnection?.label || 'Unknown';
     // LADR: VS Code connections belong to the sf CLI; sftools can't delete them
     const canDelete = getPlatform().capabilities.manageConnections;
 
     return (
-        <Modal isOpen={isOpen} onClose={handleDismiss}>
+        <Modal isOpen={expiredConnection !== null} onClose={handleDismiss}>
             <div className={`modal-dialog ${styles.dialog}`}>
                 <h2>Authorization Lost</h2>
                 <p>
-                    The session for <strong>{connectionLabel}</strong> has expired.
+                    The session for <strong>{expiredConnection?.label}</strong> has expired.
                 </p>
                 <div className="modal-buttons">
                     <button className="button-brand" onClick={handleReauthorize}>

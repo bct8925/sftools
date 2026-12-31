@@ -43,6 +43,8 @@ export const storage = {
     get: (keys?: string | string[] | null) => getPlatform().storage.get(keys),
     set: (items: Record<string, unknown>) => getPlatform().storage.set(items),
     remove: (keys: string | string[]) => getPlatform().storage.remove(keys),
+    change: (...args: Parameters<Platform['storage']['change']>) =>
+        getPlatform().storage.change(...args),
     onChanged: (listener: Parameters<Platform['storage']['onChanged']>[0]) =>
         getPlatform().storage.onChanged(listener),
 };

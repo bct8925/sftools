@@ -42,6 +42,7 @@ export type ConnectionData = Partial<SalesforceConnection> & {
 };
 
 type AuthExpiredCallback = (connectionId: string | null, error?: string) => void;
+type ConnectionRemovedCallback = (label: string) => void;
 
 export const STORAGE_KEYS: StorageKeys = {
     ACCESS_TOKEN: 'accessToken',
@@ -58,10 +59,11 @@ export const CALLBACK_URL = 'https://sftools.dev/callback';
 let ACCESS_TOKEN = '';
 let TOKEN_TYPE: TokenType = 'Bearer';
 let INSTANCE_URL = '';
-let ACTIVE_CONNECTION_ID: string | null = null;
-let ACTIVE_CONNECTION_LABEL = '';
+let ACTIVE_CONNECTION: SalesforceConnection | null = null;
 let CONNECTION_SWITCH = new AbortController();
+const activeConnectionListeners = new Set<() => void>();
 let authExpiredCallback: AuthExpiredCallback | null = null;
+let connectionRemovedCallback: ConnectionRemovedCallback | null = null;
 
 export function getAccessToken(): string {
     return ACCESS_TOKEN;
@@ -107,10 +109,18 @@ export function onAuthExpired(callback: AuthExpiredCallback): void {
 
 /** Called when authExpired message is received or extensionFetch returns authExpired */
 export function triggerAuthExpired(connectionId?: string, error?: string): void {
-    const expiredConnectionId = connectionId || ACTIVE_CONNECTION_ID;
+    const expiredConnectionId = connectionId || getActiveConnectionId();
     if (authExpiredCallback) {
         authExpiredCallback(expiredConnectionId, error);
     }
+}
+
+/**
+ * Register a callback for when the active connection is removed outside this window.
+ * By then this window is already disconnected.
+ */
+export function onActiveConnectionRemoved(callback: ConnectionRemovedCallback): void {
+    connectionRemovedCallback = callback;
 }
 
 /** @deprecated Use loadConnections() and setActiveConnection() instead */
@@ -126,12 +136,31 @@ export async function loadAuthTokens(): Promise<boolean> {
     return false;
 }
 
+/**
+ * The active connection for this sftools instance. This module is its only owner:
+ * React reads it through subscribeToActiveConnection().
+ */
+export function getActiveConnection(): SalesforceConnection | null {
+    return ACTIVE_CONNECTION;
+}
+
+/**
+ * Call the listener after every change to the active connection, a token refresh included
+ * @returns function that stops the calls
+ */
+export function subscribeToActiveConnection(listener: () => void): () => void {
+    activeConnectionListeners.add(listener);
+    return () => {
+        activeConnectionListeners.delete(listener);
+    };
+}
+
 export function getActiveConnectionId(): string | null {
-    return ACTIVE_CONNECTION_ID;
+    return ACTIVE_CONNECTION?.id ?? null;
 }
 
 export function getActiveConnectionLabel(): string {
-    return ACTIVE_CONNECTION_LABEL;
+    return ACTIVE_CONNECTION?.label ?? '';
 }
 
 /**
@@ -143,26 +172,20 @@ export function getConnectionSwitchSignal(): AbortSignal {
 }
 
 export function setActiveConnection(connection: SalesforceConnection | null): void {
-    const isSwitch = (connection?.id ?? null) !== ACTIVE_CONNECTION_ID;
-    ACTIVE_CONNECTION_LABEL = connection?.label ?? '';
-
-    if (connection) {
-        ACCESS_TOKEN = connection.accessToken;
-        TOKEN_TYPE = connection.tokenType ?? 'Bearer';
-        INSTANCE_URL = connection.instanceUrl;
-        ACTIVE_CONNECTION_ID = connection.id;
-    } else {
-        ACCESS_TOKEN = '';
-        TOKEN_TYPE = 'Bearer';
-        INSTANCE_URL = '';
-        ACTIVE_CONNECTION_ID = null;
-    }
+    const isSwitch = (connection?.id ?? null) !== getActiveConnectionId();
+    ACTIVE_CONNECTION = connection;
+    ACCESS_TOKEN = connection?.accessToken ?? '';
+    TOKEN_TYPE = connection?.tokenType ?? 'Bearer';
+    INSTANCE_URL = connection?.instanceUrl ?? '';
 
     // LADR: Last, so that whoever listens already sees the new Connection
     if (isSwitch) {
         const left = CONNECTION_SWITCH;
         CONNECTION_SWITCH = new AbortController();
         left.abort();
+    }
+    for (const listener of activeConnectionListeners) {
+        listener();
     }
 }
 
@@ -377,15 +400,14 @@ getPlatform().onMessage(message => {
 
 // Listen for storage changes (e.g., token refresh from the host)
 getPlatform().storage.onChanged(changes => {
-    if (changes.connections?.newValue && ACTIVE_CONNECTION_ID) {
-        const updatedConnections = changes.connections.newValue as SalesforceConnection[];
-        const activeConn = updatedConnections.find(c => c.id === ACTIVE_CONNECTION_ID);
-        if (activeConn) {
-            ACCESS_TOKEN = activeConn.accessToken;
-            TOKEN_TYPE = activeConn.tokenType ?? 'Bearer';
-            INSTANCE_URL = activeConn.instanceUrl;
-        } else {
-            triggerAuthExpired();
+    if (changes.connections && ACTIVE_CONNECTION) {
+        const updatedConnections = (changes.connections.newValue ?? []) as SalesforceConnection[];
+        const { id, label } = ACTIVE_CONNECTION;
+        const savedConnection = updatedConnections.find(c => c.id === id) ?? null;
+        // Takes over a refreshed token, or disconnects when the connection was removed
+        setActiveConnection(savedConnection);
+        if (!savedConnection) {
+            connectionRemovedCallback?.(label);
         }
     }
 

@@ -13,6 +13,8 @@ interface SalesforceRequestOptions {
     run?: ConnectionRun;
     /** LADR: Return a successful answer even if the run stopped meanwhile, to learn what to undo */
     keepLateAnswer?: boolean;
+    /** Return a 404 with a null body instead of throwing, when "not found" is a normal answer */
+    allowNotFound?: boolean;
 }
 
 export interface SalesforceResponse<T = unknown> extends FetchResponse {
@@ -39,7 +41,8 @@ export async function salesforceRequest<T = unknown>(
         body: options.body,
     });
 
-    if (!response.success && response.status !== 404) {
+    const isAllowedNotFound = response.status === 404 && options.allowNotFound;
+    if (!response.success && !isAllowedNotFound) {
         if (isCorsError(response)) {
             showCorsErrorModal();
             throw new Error(
@@ -78,6 +81,10 @@ export async function salesforceRequest<T = unknown>(
         run.assertActive();
     }
 
+    // LADR: The body is Salesforce's error list, not the data the caller asked for
+    if (isAllowedNotFound) {
+        return { ...response, json: null, text: null };
+    }
     if (options.responseType === 'text') {
         return { ...response, json: null, text: response.data ?? null };
     }

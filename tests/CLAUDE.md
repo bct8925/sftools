@@ -582,8 +582,27 @@ includes `specs/`, so `npm run test:extension` stays offline). `setup.ts` then:
 | X-L-017 | A write of over 30 seconds finishes through the proxy and is sent once | 1 Account, deleted in `afterEach` |
 | X-L-018 | Turning the proxy off ends a running request at once, never sent again | 1 Account, deleted in `afterEach` |
 | X-L-019 | Events and Debug Logs report a killed proxy and stream again after a reconnect | Debug setup and logs, deleted in `afterEach` |
+| X-L-020 | Record Viewer save of a record deleted meanwhile shows Salesforce's error and keeps the edit | 1 Account, deleted by the test |
+| X-L-021 | Same for a save in the Query tab | 1 Account, deleted by the test |
+| X-L-022 | Query delete of a record that is already gone counts as deleted | 1 Account, deleted by the test |
+| X-L-023 | An unknown object shows Salesforce's error, which isn't cached as its describe | none |
+| X-L-024 | Flow cleanup and "Delete all trace flags" give the real count and name the refused row. The trace flag list is cut down to the test's own flags | 1 draft flow, 1 debug level and 2 trace flags, deleted in `afterEach` |
+| X-L-025 | A page whose connection is removed in another window stays disconnected until the user picks an org | none |
+| X-L-026 | The Record Viewer never saves to the other org after its connection is removed | 1 Account, deleted in `afterEach` |
+| X-L-027 | A refused refresh token brings up the sign-in prompt and keeps every connection (both tokens made up) | 1 Account, deleted in `afterEach` |
+| X-L-030 | A field added in the org is suggested in Query after a refresh in Schema (the added field is faked with a route) | none |
+| X-L-031 | A refresh in one window reaches Query suggestions in another (same faked field) | none |
+| X-L-032 | Each org keeps its own Query suggestions across a refresh and org switches (same faked field) | none |
+| X-L-033 | Every object the Record Viewer describes at once stays in the cache | none |
+| X-L-035 | Salesforce rejects one of two edited rows: only that row stays unsaved and is sent again | 2 Accounts, deleted in `afterEach` |
+| X-L-036 | Edits made while a query save runs stay unsaved, and the next save sends them (the route only delays the save) | 2 Accounts, deleted in `afterEach` |
+| X-L-040 | Proxy can't reach Salesforce: a DPoP sign-in code goes directly (fake code, so Salesforce refuses it) | none |
+| X-L-041 | Same for a Bearer sign-in code | none |
+| X-L-042 | Same for a Bearer renewal (fake refresh token) | none |
+| X-L-043 | Same setup: a Legacy sign-in and renewal are never sent directly | none |
+| X-L-044 | A Legacy sign-in waits for a proxy that is still starting, then uses the code flow (stops before Salesforce) | none |
 
-The proxy tests (X-L-006..010, X-L-017..019) need `npm --prefix sftools-proxy ci`. They install the native host only in
+The proxy tests (X-L-006..010, X-L-017..019, X-L-040..044) need `npm --prefix sftools-proxy ci`. They install the native host only in
 the test's temporary browser profile (`live/native-host.ts`), so your own proxy install isn't touched.
 "Through the proxy" is checked by the browser itself sending no request to Salesforce.
 
@@ -605,6 +624,7 @@ token handling and HTTP are real; the webview-to-host channel is covered by the 
 | VS-L-001 | Org list (connections) shows both orgs, primary is default, tokens stay in the host | none |
 | VS-L-002 | Query on the default org returns real rows from the primary org | none |
 | VS-L-003 | `setDefaultOrg` to the second org (project scope), queries follow it, then back | workspace `.sf/config.json` only (deleted with the workspace) |
+| VS-L-004 | A failed org list refresh keeps the orgs, and they still work (`sfPath` points nowhere for the failure) | workspace settings only |
 
 ### VS Code window live mode (`npm run test:vscode:ui:live`)
 

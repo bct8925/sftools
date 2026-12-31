@@ -8,6 +8,7 @@ import { useConnection } from '../../contexts/ConnectionContext';
 import { useToast } from '../../contexts/ToastContext';
 import { executeAnonymousApex } from '../../api/salesforce';
 import { formatOutput } from '../../lib/apex-utils';
+import { APEX_HISTORY, getMostRecentContent } from '../../lib/history-manager';
 import type { ApexExecutionResult } from '../../types/salesforce';
 import styles from './ApexTab.module.css';
 import { getPlatform, storage } from '../../platform';
@@ -43,32 +44,7 @@ export function ApexTab() {
     const editorSettingsLoadedRef = useRef(false);
 
     useEffect(() => {
-        storage.get(['apexHistory', 'apexFavorites']).then(data => {
-            const history = data.apexHistory as
-                | Array<{ code: string; timestamp: number }>
-                | undefined;
-            const favorites = data.apexFavorites as
-                | Array<{ code: string; timestamp: number }>
-                | undefined;
-
-            const lastHistory = history?.[0];
-            const lastFavorite = favorites?.reduce(
-                (latest, fav) => (!latest || fav.timestamp > latest.timestamp ? fav : latest),
-                undefined as (typeof favorites)[0] | undefined
-            );
-
-            let lastCode: string | undefined;
-            if (lastHistory && lastFavorite) {
-                lastCode =
-                    lastHistory.timestamp > lastFavorite.timestamp
-                        ? lastHistory.code
-                        : lastFavorite.code;
-            } else if (lastHistory) {
-                lastCode = lastHistory.code;
-            } else if (lastFavorite) {
-                lastCode = lastFavorite.code;
-            }
-
+        getMostRecentContent(APEX_HISTORY).then(lastCode => {
             setInitialCode(lastCode ?? DEFAULT_CODE);
         });
     }, []);

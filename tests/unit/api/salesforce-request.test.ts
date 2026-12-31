@@ -10,7 +10,7 @@
  * - UT-U-041: salesforceRequest() - Passes method and body from options
  * - UT-U-042: salesforceRequest() - Parses JSON response
  * - UT-U-043: salesforceRequest() - Handles 200 response successfully
- * - UT-U-044: salesforceRequest() - Handles 404 response without throwing
+ * - UT-U-044: salesforceRequest() - Throws on a 404, unless the caller allows it
  * - UT-U-045: salesforceRequest() - Returns null json when data is empty
  * - UT-U-046: salesforceRequest() - Throws on CORS error and calls showCorsErrorModal
  * - UT-U-047: salesforceRequest() - Triggers authExpired on 401 without authExpired flag
@@ -231,18 +231,35 @@ describe('salesforce-request', () => {
             expect(result.json).toEqual({ success: true });
         });
 
-        it('UT-U-044: handles 404 response without throwing', async () => {
+        it('UT-U-044: throws on a 404 by default', async () => {
             smartFetch.mockResolvedValue({
                 success: false,
                 status: 404,
-                data: null,
+                data: '[{"errorCode":"NOT_FOUND","message":"Not here"}]',
             });
 
-            const result = await salesforceRequest('/test');
-
-            expect(result.status).toBe(404);
-            expect(result.json).toBeNull();
+            await expect(salesforceRequest('/test')).rejects.toThrow('Not here');
         });
+
+        it.each(['json', 'text'])(
+            'UT-U-044: returns an allowed 404 without its error body (%s)',
+            async responseType => {
+                smartFetch.mockResolvedValue({
+                    success: false,
+                    status: 404,
+                    data: '[{"errorCode":"NOT_FOUND","message":"Not here"}]',
+                });
+
+                const result = await salesforceRequest('/test', {
+                    allowNotFound: true,
+                    responseType,
+                });
+
+                expect(result.status).toBe(404);
+                expect(result.json).toBeNull();
+                expect(result.text).toBeNull();
+            }
+        );
 
         it('UT-U-045: returns null json when data is empty', async () => {
             smartFetch.mockResolvedValue({

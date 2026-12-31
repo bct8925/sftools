@@ -61,7 +61,7 @@ export type QueryAction =
     | { type: 'SET_MODIFIED'; id: string; recordId: string; fieldName: string; value: unknown }
     | { type: 'CLEAR_MODIFIED'; id: string; recordId: string; fieldName: string }
     | { type: 'CLEAR_ALL_MODIFIED'; id: string }
-    | { type: 'UPDATE_RECORD_DATA'; id: string; recordId: string; fields: Record<string, unknown> }
+    | { type: 'MARK_SAVED'; id: string; recordId: string; fields: Record<string, unknown> }
     | { type: 'TOGGLE_RECORD_SELECTION'; id: string; recordId: string }
     | { type: 'SELECT_ALL_RECORDS'; id: string; recordIds: string[] }
     | { type: 'CLEAR_SELECTION'; id: string }
@@ -281,7 +281,7 @@ function queryReducer(state: QueryState, action: QueryAction): QueryState {
             };
         }
 
-        case 'UPDATE_RECORD_DATA': {
+        case 'MARK_SAVED': {
             return {
                 ...state,
                 tabs: state.tabs.map(tab => {
@@ -294,7 +294,18 @@ function queryReducer(state: QueryState, action: QueryAction): QueryState {
                         return record;
                     });
 
-                    return { ...tab, records: updatedRecords };
+                    // LADR: A value changed since it was sent is a newer edit, so it stays
+                    const unsaved = Object.entries(
+                        tab.modifiedRecords.get(action.recordId) ?? {}
+                    ).filter(([name, value]) => !Object.is(value, action.fields[name]));
+                    const newModified = new Map(tab.modifiedRecords);
+                    if (unsaved.length === 0) {
+                        newModified.delete(action.recordId);
+                    } else {
+                        newModified.set(action.recordId, Object.fromEntries(unsaved));
+                    }
+
+                    return { ...tab, records: updatedRecords, modifiedRecords: newModified };
                 }),
             };
         }
@@ -470,9 +481,9 @@ export function useQueryState() {
         dispatch({ type: 'CLEAR_ALL_MODIFIED', id });
     }, []);
 
-    const updateRecordData = useCallback(
+    const markSaved = useCallback(
         (id: string, recordId: string, fields: Record<string, unknown>) => {
-            dispatch({ type: 'UPDATE_RECORD_DATA', id, recordId, fields });
+            dispatch({ type: 'MARK_SAVED', id, recordId, fields });
         },
         []
     );
@@ -509,7 +520,7 @@ export function useQueryState() {
         setModified,
         clearModified,
         clearAllModified,
-        updateRecordData,
+        markSaved,
         toggleRecordSelection,
         selectAllRecords,
         clearSelection,

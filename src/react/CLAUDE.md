@@ -19,6 +19,7 @@ react/
 ├── ConnectionSelector.tsx     # Org dropdown selector in header
 ├── ConnectionSelector.module.css
 ├── AuthExpirationHandler.tsx  # Auth expiration modal handler
+├── ConnectionRemovedHandler.tsx  # Says the active connection was removed elsewhere
 ├── CorsErrorHandler.tsx       # CORS error detection/display
 ├── index.tsx                  # Main app entry point
 └── record.tsx                 # Record Viewer entry point
@@ -48,7 +49,7 @@ function AppContent() {
 - Waffle button (apps icon) in header navigates back to home
 - Brand text is clickable in feature view to return home
 - All tabs rendered simultaneously, only active visible (state preservation)
-- Includes `AuthExpirationHandler` and `CorsErrorHandler` modals
+- Includes `AuthExpirationHandler`, `ConnectionRemovedHandler` and `CorsErrorHandler` modals
 - Lazy loads tab components with `React.lazy()`
 
 **Tab Registry:**
@@ -176,11 +177,14 @@ initTheme();
 
 const root = createRoot(document.getElementById('root')!);
 root.render(
-  <AppProviders>
+  <AppProviders fixedConnectionId={connectionId}>
+    <AuthExpirationHandler />
     <RecordPage />
   </AppProviders>
 );
 ```
+
+`fixedConnectionId` ties the page to the connection its record came from. The provider then uses that connection or none, so a save can't reach another org.
 
 ## Error Handlers
 
@@ -196,6 +200,10 @@ export function AuthExpirationHandler() {
   // Shows modal with reconnection options
 }
 ```
+
+### ConnectionRemovedHandler.tsx
+
+Tells the user when their active connection was removed outside this window (`onActiveConnectionRemoved`). The page stays disconnected until they pick another (ADR 0020).
 
 ### CorsErrorHandler.tsx
 

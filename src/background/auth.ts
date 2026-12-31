@@ -3,6 +3,7 @@ import { getOAuthCredentials } from '../auth/oauth-credentials';
 import type { SalesforceConnection, TokenType } from '../types/salesforce';
 import { hasHostAccess } from '../lib/host-access';
 import { isProxyConnected, sendProxyRequest } from './native-messaging';
+import { sendThroughProxy } from './proxy-route';
 import { debugInfo } from './debug';
 import { createDpopProof, getDpopJkt, handleDpopNonce, normalizeTokenType } from './dpop';
 
@@ -13,6 +14,8 @@ const NO_PROXY_ROUTE =
 const DIRECT_BLOCKED =
     'Chrome blocked the request to Salesforce even though site access is granted (an admin ' +
     'policy can do this). Connect the proxy, or use the Legacy session type.';
+const NO_ROUTE_WORKED =
+    'Neither the proxy nor Chrome could reach Salesforce. Check your network connection.';
 
 interface TokenExchangeSuccess {
     success: true;
@@ -88,21 +91,33 @@ export async function isTokenEndpointReachable(loginDomain: string): Promise<boo
     }
 }
 
+/**
+ * LADR: Send a token request through the proxy, and directly only when that is allowed and the
+ * proxy never sent it: sign-in codes and refresh tokens are single-use.
+ * Site access is checked here because a direct request without it can still reach
+ * Salesforce and use up the code or token, while CORS hides the answer.
+ */
 async function sendTokenRequest(
+    tokenUrl: string,
+    headers: Record<string, string>,
+    body: string,
+    proxyOnly: boolean
+): Promise<ProxyRestResponse> {
+    const request = { url: tokenUrl, method: 'POST', headers, body };
+    const canSendDirectly = !proxyOnly && (await hasHostAccess(tokenUrl));
+    if (!canSendDirectly) {
+        return (await sendProxyRequest({ type: 'rest', ...request })) as ProxyRestResponse;
+    }
+
+    const proxyResponse = await sendThroughProxy(request);
+    return (proxyResponse as ProxyRestResponse | null) ?? sendDirectly(tokenUrl, headers, body);
+}
+
+async function sendDirectly(
     tokenUrl: string,
     headers: Record<string, string>,
     body: string
 ): Promise<ProxyRestResponse> {
-    if (isProxyConnected()) {
-        return (await sendProxyRequest({
-            type: 'rest',
-            url: tokenUrl,
-            method: 'POST',
-            headers,
-            body,
-        })) as ProxyRestResponse;
-    }
-
     // LADR: Direct from the service worker: needs granted host access to skip CORS
     let response: Response;
     try {
@@ -110,7 +125,7 @@ async function sendTokenRequest(
     } catch {
         // LADR: Granted site access can still be blocked, e.g. by an admin runtime_blocked_hosts
         // policy
-        throw new Error(DIRECT_BLOCKED);
+        throw new Error(isProxyConnected() ? NO_ROUTE_WORKED : DIRECT_BLOCKED);
     }
     const responseHeaders: Record<string, string> = {};
     response.headers.forEach((value, key) => {
@@ -146,7 +161,8 @@ export async function getAuthorizationDpopJkt(): Promise<string | null> {
 async function postTokenRequest(
     tokenUrl: string,
     params: Record<string, string>,
-    useDpop: boolean
+    useDpop: boolean,
+    proxyOnly: boolean
 ): Promise<ProxyRestResponse> {
     const body = new URLSearchParams(params).toString();
     for (let attempt = 0; ; attempt++) {
@@ -163,7 +179,7 @@ async function postTokenRequest(
             }
         }
 
-        const response = await sendTokenRequest(tokenUrl, headers, body);
+        const response = await sendTokenRequest(tokenUrl, headers, body, proxyOnly);
 
         const retry =
             attempt === 0 &&
@@ -217,7 +233,7 @@ export async function exchangeCodeForTokens(
         };
         if (codeVerifier) params.code_verifier = codeVerifier;
 
-        const response = await postTokenRequest(tokenUrl, params, useDpop);
+        const response = await postTokenRequest(tokenUrl, params, useDpop, proxyOnly);
 
         if (!response.success) {
             return {
@@ -278,6 +294,7 @@ function isSignedInSince(saved: SalesforceConnection, usedRefreshToken: string):
 
 /**
  * LADR: Uses mutex pattern per connection to prevent concurrent refreshes.
+ * Goes through the proxy, or directly as sendTokenRequest allows.
  *
  * Salesforce refresh token rotation makes each refresh token single-use: reusing an old
  * one revokes every token for the connection. So the refresh reads the newest refresh
@@ -321,7 +338,8 @@ export function refreshAccessToken(connection: SalesforceConnection): Promise<To
                     client_id: clientId,
                     refresh_token: current.refreshToken,
                 },
-                current.tokenType === 'DPoP'
+                current.tokenType === 'DPoP',
+                proxyOnly
             );
 
             const usedRefreshToken = current.refreshToken;

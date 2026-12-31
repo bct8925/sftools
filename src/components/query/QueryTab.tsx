@@ -21,6 +21,7 @@ import {
     downloadCsv,
 } from '../../lib/csv-utils';
 import { countCsvDataRows } from '../../lib/csv-parse';
+import { getMostRecentContent, QUERY_HISTORY } from '../../lib/history-manager';
 import { CollapseChevron } from '../collapse-chevron/CollapseChevron';
 import styles from './QueryTab.module.css';
 import { getPlatform, storage } from '../../platform';
@@ -49,7 +50,7 @@ export function QueryTab() {
         setModified,
         clearModified,
         clearAllModified,
-        updateRecordData,
+        markSaved,
         toggleRecordSelection,
         selectAllRecords,
         clearSelection,
@@ -80,32 +81,7 @@ export function QueryTab() {
     const [initialQuery, setInitialQuery] = useState<string | null>(null);
 
     useEffect(() => {
-        storage.get(['queryHistory', 'queryFavorites']).then(data => {
-            const history = data.queryHistory as
-                | Array<{ query: string; timestamp: number }>
-                | undefined;
-            const favorites = data.queryFavorites as
-                | Array<{ query: string; timestamp: number }>
-                | undefined;
-
-            const lastHistory = history?.[0];
-            const lastFavorite = favorites?.reduce(
-                (latest, fav) => (!latest || fav.timestamp > latest.timestamp ? fav : latest),
-                undefined as (typeof favorites)[0] | undefined
-            );
-
-            let lastQuery: string | undefined;
-            if (lastHistory && lastFavorite) {
-                lastQuery =
-                    lastHistory.timestamp > lastFavorite.timestamp
-                        ? lastHistory.query
-                        : lastFavorite.query;
-            } else if (lastHistory) {
-                lastQuery = lastHistory.query;
-            } else if (lastFavorite) {
-                lastQuery = lastFavorite.query;
-            }
-
+        getMostRecentContent(QUERY_HISTORY).then(lastQuery => {
             setInitialQuery(lastQuery ?? DEFAULT_QUERY);
         });
     }, []);
@@ -213,6 +189,9 @@ export function QueryTab() {
         [removeTab]
     );
 
+    // Values being saved now, by record ID
+    const savingRef = useRef(new Map<string, Record<string, unknown>>());
+
     const handleFieldChange = useCallback(
         (recordId: string, fieldName: string, newValue: unknown, originalValue: unknown) => {
             if (!activeTab) return;
@@ -222,7 +201,11 @@ export function QueryTab() {
                     ? newValue !== null && newValue !== undefined && newValue !== ''
                     : String(originalValue) !== String(newValue ?? '');
 
-            if (isChanged) {
+            // LADR: The running save will replace the original value, so putting it back is an edit
+            // too
+            const isBeingSaved = fieldName in (savingRef.current.get(recordId) ?? {});
+
+            if (isChanged || isBeingSaved) {
                 setModified(activeTab.id, recordId, fieldName, newValue);
             } else {
                 clearModified(activeTab.id, recordId, fieldName);
@@ -328,11 +311,14 @@ export function QueryTab() {
 
         const updatePromises = Array.from(activeTab.modifiedRecords.entries()).map(
             async ([recordId, fields]) => {
+                savingRef.current.set(recordId, fields);
                 try {
                     await updateRecord(activeTab.objectName!, recordId, fields);
-                    updateRecordData(activeTab.id, recordId, fields);
+                    markSaved(activeTab.id, recordId, fields);
                 } catch (error) {
                     errors.push({ recordId, error: (error as Error).message });
+                } finally {
+                    savingRef.current.delete(recordId);
                 }
             }
         );
@@ -340,14 +326,13 @@ export function QueryTab() {
         await Promise.all(updatePromises);
 
         if (errors.length === 0) {
-            clearAllModified(activeTab.id);
             toast.update(id, 'Saved', 'success');
         } else {
             toast.update(id, 'Save Failed', 'error');
             const errorMsg = errors.map(e => `Record ${e.recordId}: ${e.error}`).join('\n');
             getPlatform().alert(`Failed to save some records:\n\n${errorMsg}`);
         }
-    }, [activeTab, toast, updateRecordData, clearAllModified]);
+    }, [activeTab, toast, markSaved]);
 
     const handleClearChanges = useCallback(() => {
         if (activeTab) {

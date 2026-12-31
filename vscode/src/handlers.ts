@@ -16,6 +16,7 @@ import {
     SAVE_FILE,
     STORAGE_GET,
     STORAGE_REMOVE,
+    STORAGE_REPLACE,
     STORAGE_SET,
     type EditorCompleteRequest,
     type EditorGrammarInfo,
@@ -84,6 +85,12 @@ export function createRequestHandler(deps: HandlerDeps): RequestHandler {
             case STORAGE_REMOVE:
                 await storage.remove(message.keys as string[]);
                 return undefined;
+            case STORAGE_REPLACE:
+                return storage.replace(
+                    message.keys as string[],
+                    message.expected as Record<string, unknown>,
+                    message.items as Record<string, unknown>
+                );
 
             case 'fetch':
                 return http.fetch({

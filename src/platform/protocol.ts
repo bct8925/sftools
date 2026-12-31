@@ -58,6 +58,8 @@ export interface SubscribeResponse {
 export const STORAGE_GET = 'storage:get';
 export const STORAGE_SET = 'storage:set';
 export const STORAGE_REMOVE = 'storage:remove';
+/** Save `items` only if `keys` still hold the `expected` values. { keys, expected, items } => boolean */
+export const STORAGE_REPLACE = 'storage:replace';
 
 /** UI actions handled by the VS Code host. */
 export const OPEN_EXTERNAL = 'host:openExternal';

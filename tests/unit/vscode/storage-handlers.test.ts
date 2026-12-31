@@ -6,6 +6,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { HostStorage, type MementoLike } from '../../../vscode/src/storage';
 import type { FileStoreLike } from '../../../vscode/src/file-store';
 import { createRequestHandler, type HandlerDeps } from '../../../vscode/src/handlers';
+import { createVsCodePlatform } from '../../../src/platform/index.testing';
 import { buildWebviewHtml } from '../../../vscode/src/webview-html';
 import type { OrgService } from '../../../vscode/src/orgs';
 
@@ -147,6 +148,83 @@ function deps(): HandlerDeps & { [K in keyof HandlerDeps]: any } {
         },
     } as any;
 }
+
+/** A webview's platform, connected to the host the way VS Code does it: JSON messages, later */
+function openPanel(handle: ReturnType<typeof createRequestHandler>, panelId: string) {
+    const target = new EventTarget();
+    const postMessage = async (envelope: unknown) => {
+        const { id, message } = JSON.parse(JSON.stringify(envelope));
+        await new Promise(resolve => setTimeout(resolve, 0));
+        const response = await handle(message, panelId).then(
+            result => ({ kind: 'response', id, result }),
+            error => ({ kind: 'response', id, error: error.message })
+        );
+        const data = JSON.parse(JSON.stringify(response));
+        target.dispatchEvent(new MessageEvent('message', { data }));
+    };
+    return createVsCodePlatform(
+        { postMessage: envelope => void postMessage(envelope) },
+        target as unknown as Window,
+        undefined
+    );
+}
+
+describe('storage.change from several VS Code panels', () => {
+    const add = (item: string) => (saved: Record<string, unknown>) => ({
+        list: [...((saved.list as string[]) ?? []), item],
+    });
+
+    it('keeps every overlapping change', async () => {
+        // Setup
+        const host = deps();
+        const handle = createRequestHandler(host);
+        const panels = ['a', 'b', 'c'].map(id => ({ id, storage: openPanel(handle, id).storage }));
+
+        // Test
+        await Promise.all(panels.map(({ id, storage }) => storage.change(['list'], add(id))));
+
+        // Asserts
+        const { list } = await host.storage.get(['list']);
+        expect((list as string[]).sort()).toEqual(['a', 'b', 'c']);
+    });
+
+    it('returns the saved values and saves nothing for null', async () => {
+        const host = deps();
+        const { storage } = openPanel(createRequestHandler(host), 'a');
+
+        expect(await storage.change(['list'], add('one'))).toEqual({ list: ['one'] });
+        expect(await storage.change(['list'], () => null)).toEqual({ list: ['one'] });
+        expect(await host.storage.get(['list'])).toEqual({ list: ['one'] });
+    });
+
+    it('fails instead of retrying forever', async () => {
+        const host = deps();
+        host.storage.replace = vi.fn(async () => false);
+        const { storage } = openPanel(createRequestHandler(host), 'a');
+
+        await expect(storage.change(['list'], add('one'))).rejects.toThrow('Could not save list');
+    });
+});
+
+describe('HostStorage.replace', () => {
+    it('saves and reports only when the expected values are still stored', async () => {
+        const storage = new HostStorage(memento({ list: ['a'] }), orgs, fileStore());
+        const listener = vi.fn();
+        storage.onChanged(listener);
+
+        expect(await storage.replace(['list'], { list: [] }, { list: ['b'] })).toBe(false);
+        expect(listener).not.toHaveBeenCalled();
+
+        expect(await storage.replace(['list'], { list: ['a'] }, { list: ['b'] })).toBe(true);
+        expect(listener).toHaveBeenCalledWith({ list: { oldValue: ['a'], newValue: ['b'] } });
+        expect(await storage.get(['list'])).toEqual({ list: ['b'] });
+    });
+
+    it.each(['connections', 'describeCache_a@x.com'])('refuses %s', async key => {
+        const storage = new HostStorage(memento(), orgs, fileStore());
+        await expect(storage.replace([key], {}, { [key]: 1 })).rejects.toThrow(key);
+    });
+});
 
 describe('createRequestHandler', () => {
     it('reports the built-in streaming as a connected proxy', async () => {

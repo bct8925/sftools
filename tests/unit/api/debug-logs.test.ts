@@ -26,6 +26,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { answerDeleted } from '../mocks/salesforce';
 
 // Mock dependencies
 vi.mock('../../../src/api/salesforce-request.js', () => ({
@@ -485,7 +486,7 @@ describe('debug-logs', () => {
         });
 
         it('DL-U-015: deletes logs in batches of 25', async () => {
-            salesforceRequest.mockResolvedValue({});
+            salesforceRequest.mockImplementation(answerDeleted);
 
             const result = await deleteDebugLogs(['07L001', '07L002', '07L003']);
 
@@ -501,7 +502,7 @@ describe('debug-logs', () => {
         });
 
         it('DL-U-016: handles multiple batches', async () => {
-            salesforceRequest.mockResolvedValue({});
+            salesforceRequest.mockImplementation(answerDeleted);
 
             const logIds = Array.from({ length: 50 }, (_, i) => `07L${String(i).padStart(3, '0')}`);
             const result = await deleteDebugLogs(logIds);
@@ -522,7 +523,7 @@ describe('debug-logs', () => {
                         ],
                     },
                 })
-                .mockResolvedValueOnce({});
+                .mockImplementationOnce(answerDeleted);
 
             const result = await deleteAllDebugLogs();
 
@@ -612,7 +613,7 @@ describe('debug-logs', () => {
                         records: [{ Id: 'TF001' }, { Id: 'TF002' }],
                     },
                 })
-                .mockResolvedValueOnce({});
+                .mockImplementationOnce(answerDeleted);
 
             const result = await deleteAllTraceFlags();
 

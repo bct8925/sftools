@@ -5,6 +5,8 @@ import {
     useEffect,
     useCallback,
     useMemo,
+    useRef,
+    useSyncExternalStore,
     type ReactNode,
 } from 'react';
 import type { SalesforceConnection } from '../types/salesforce';
@@ -16,7 +18,9 @@ import {
     addConnection as addConn,
     updateConnection as updateConn,
     removeConnection as removeConn,
+    getActiveConnection,
     getActiveConnectionId,
+    subscribeToActiveConnection,
     isAuthenticated as checkAuth,
     type ConnectionData,
 } from '../auth/auth';
@@ -59,29 +63,39 @@ function confirmLeavingUnsavedChanges(tools: string[]): Promise<boolean> {
 
 interface ConnectionProviderProps {
     children: ReactNode;
+    /**
+     * For a page that belongs to one connection: use this one or none, never another.
+     * Null when the page should have one but wasn't told which.
+     */
+    fixedConnectionId?: string | null;
 }
 
-export function ConnectionProvider({ children }: ConnectionProviderProps) {
+export function ConnectionProvider({ children, fixedConnectionId }: ConnectionProviderProps) {
     const [connections, setConnections] = useState<SalesforceConnection[]>([]);
-    const [activeConnection, setActiveConnectionState] = useState<SalesforceConnection | null>(
-        null
-    );
+    const activeConnection = useSyncExternalStore(subscribeToActiveConnection, getActiveConnection);
     const [isLoading, setIsLoading] = useState(true);
+    const hadConnections = useRef(false);
 
+    // auth.ts owns the active connection and takes over saved changes to it by itself.
     const refreshConnections = useCallback(async () => {
         const conns = await loadConnections();
         setConnections(conns);
 
         const activeId = getActiveConnectionId();
-        let active = conns.find(c => c.id === activeId) || null;
+        const wantedId = fixedConnectionId === undefined ? activeId : fixedConnectionId;
+        let active = conns.find(c => c.id === wantedId) || null;
 
-        if (!active && conns.length > 0) {
+        // LADR: Only a page that had nothing to pick from gets a connection by itself. After a
+        // removal it stays disconnected, so no work reaches an org the user didn't pick.
+        if (!active && !hadConnections.current && fixedConnectionId === undefined) {
             active = pickInitialConnection(conns);
+        }
+        // LADR: Losing it is left to auth.ts, which also reports the removal
+        if (active && active.id !== activeId) {
             setActiveConn(active);
         }
-
-        setActiveConnectionState(active);
-    }, []);
+        hadConnections.current = conns.length > 0;
+    }, [fixedConnectionId]);
 
     useEffect(() => {
         refreshConnections().then(() => {
@@ -110,7 +124,6 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
         if (mustAsk && !(await confirmLeavingUnsavedChanges(tools))) return;
 
         setActiveConn(conn);
-        setActiveConnectionState(conn);
         // Update lastUsedAt timestamp when switching connections
         if (conn) {
             await updateConn(conn.id, {});
@@ -136,10 +149,14 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
 
     const removeConnection = useCallback(
         async (id: string) => {
+            // LADR: First, so that auth doesn't report this window's own removal
+            if (id === getActiveConnectionId()) {
+                await setActiveConnection(null);
+            }
             await removeConn(id);
             await refreshConnections();
         },
-        [refreshConnections]
+        [refreshConnections, setActiveConnection]
     );
 
     const value = useMemo<ConnectionContextType>(

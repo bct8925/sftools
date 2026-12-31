@@ -1,5 +1,4 @@
-import { storage } from '../platform';
-
+import { storage, type StorageItems } from '../platform';
 export interface HistoryEntry<_T extends string = 'content'> {
     id: string;
     timestamp: number;
@@ -20,74 +19,93 @@ export interface StorageKeys {
     favorites: string;
 }
 
+/** Where a tool keeps its history and favorites, and the property that holds an item's content */
+export interface HistorySource {
+    storageKeys: StorageKeys;
+    contentProperty: string;
+}
+
+export const QUERY_HISTORY: HistorySource = {
+    storageKeys: { history: 'queryHistory', favorites: 'queryFavorites' },
+    contentProperty: 'query',
+};
+export const APEX_HISTORY: HistorySource = {
+    storageKeys: { history: 'apexHistory', favorites: 'apexFavorites' },
+    contentProperty: 'code',
+};
+export const REST_API_HISTORY: HistorySource = {
+    storageKeys: { history: 'restApiHistory', favorites: 'restApiFavorites' },
+    contentProperty: 'request',
+};
+
+interface SavedLists {
+    history: HistoryEntry[];
+    favorites: FavoriteEntry[];
+}
+
+function getLists(data: StorageItems, storageKeys: StorageKeys): SavedLists {
+    return {
+        history: (data[storageKeys.history] as HistoryEntry[]) || [],
+        favorites: (data[storageKeys.favorites] as FavoriteEntry[]) || [],
+    };
+}
+
+/**
+ * LADR: Get the content of the item used last, from history or favorites.
+ * History is stored newest first. Favorites aren't: using one only updates its timestamp.
+ */
+export async function getMostRecentContent({
+    storageKeys,
+    contentProperty,
+}: HistorySource): Promise<string | undefined> {
+    const data = await storage.get([storageKeys.history, storageKeys.favorites]);
+    const { history, favorites } = getLists(data, storageKeys);
+
+    // On a tie the favorite wins
+    const mostRecent = [...favorites, ...history.slice(0, 1)].reduce<HistoryEntry | undefined>(
+        (latest, item) => (!latest || item.timestamp > latest.timestamp ? item : latest),
+        undefined
+    );
+    return mostRecent?.[contentProperty] as string | undefined;
+}
+
 export class HistoryManager {
-    private historyKey: string;
-    private favoritesKey: string;
+    private storageKeys: StorageKeys;
     private maxSize: number;
     private contentProperty: string;
-    private loaded = false;
 
     public history: HistoryEntry[] = [];
     public favorites: FavoriteEntry[] = [];
 
     constructor(storageKeys: StorageKeys, options: HistoryManagerOptions = {}) {
-        this.historyKey = storageKeys.history;
-        this.favoritesKey = storageKeys.favorites;
+        this.storageKeys = storageKeys;
         this.maxSize = options.maxSize || 30;
         this.contentProperty = options.contentProperty || 'content';
     }
 
     async load(): Promise<void> {
-        const data = await storage.get([this.historyKey, this.favoritesKey]);
-        this.history = (data[this.historyKey] as HistoryEntry[]) || [];
-        this.favorites = (data[this.favoritesKey] as FavoriteEntry[]) || [];
-        this.loaded = true;
-    }
-
-    /**
-     * Ensure data is loaded from storage before any write operation
-     */
-    private async ensureLoaded(): Promise<void> {
-        if (!this.loaded) {
-            await this.load();
-        }
+        const { history, favorites } = this.storageKeys;
+        this.setLists(await storage.get([history, favorites]));
     }
 
     async saveToHistory(content: string, metadata?: Record<string, unknown>): Promise<void> {
         const trimmed = content.trim();
         if (!trimmed) return;
 
-        await this.ensureLoaded();
-        const contentProp = this.contentProperty;
+        const isSameContent = (item: HistoryEntry) =>
+            (item[this.contentProperty] as string).trim() === trimmed;
 
-        const favoriteIndex = this.favorites.findIndex(
-            item => (item[contentProp] as string).trim() === trimmed
-        );
-        if (favoriteIndex !== -1) {
-            this.favorites[favoriteIndex].timestamp = Date.now();
-            await this.saveFavorites();
-            return;
-        }
+        await this.changeLists(({ history, favorites }) => {
+            const favorite = favorites.find(isSameContent);
+            if (favorite) {
+                const used = { ...favorite, timestamp: Date.now() };
+                return { favorites: favorites.map(item => (item === favorite ? used : item)) };
+            }
 
-        const existingIndex = this.history.findIndex(
-            item => (item[contentProp] as string).trim() === trimmed
-        );
-        if (existingIndex !== -1) {
-            this.history.splice(existingIndex, 1);
-        }
-
-        this.history.unshift({
-            id: Date.now().toString(),
-            [contentProp]: trimmed,
-            timestamp: Date.now(),
-            ...metadata,
+            const entry = this.buildEntry(trimmed, metadata);
+            const others = history.filter(item => !isSameContent(item));
+            return { history: [entry, ...others].slice(0, this.maxSize) };
         });
-
-        if (this.history.length > this.maxSize) {
-            this.history = this.history.slice(0, this.maxSize);
-        }
-
-        await this.saveHistory();
     }
 
     async addToFavorites(
@@ -100,30 +118,22 @@ export class HistoryManager {
 
         if (!trimmedContent || !trimmedLabel) return;
 
-        await this.ensureLoaded();
-        const contentProp = this.contentProperty;
-
-        this.favorites.unshift({
-            id: Date.now().toString(),
-            [contentProp]: trimmedContent,
-            label: trimmedLabel,
-            timestamp: Date.now(),
-            ...metadata,
+        await this.changeLists(({ favorites }) => {
+            const entry = { ...this.buildEntry(trimmedContent, metadata), label: trimmedLabel };
+            return { favorites: [entry, ...favorites] };
         });
-
-        await this.saveFavorites();
     }
 
     async removeFromHistory(id: string): Promise<void> {
-        await this.ensureLoaded();
-        this.history = this.history.filter(item => item.id !== id);
-        await this.saveHistory();
+        await this.changeLists(({ history }) => ({
+            history: history.filter(item => item.id !== id),
+        }));
     }
 
     async removeFromFavorites(id: string): Promise<void> {
-        await this.ensureLoaded();
-        this.favorites = this.favorites.filter(item => item.id !== id);
-        await this.saveFavorites();
+        await this.changeLists(({ favorites }) => ({
+            favorites: favorites.filter(item => item.id !== id),
+        }));
     }
 
     getPreview(content: string, maxLength: number = 60): string {
@@ -145,11 +155,35 @@ export class HistoryManager {
         return new Date(timestamp).toLocaleDateString();
     }
 
-    private async saveHistory(): Promise<void> {
-        await storage.set({ [this.historyKey]: this.history });
+    /**
+     * LADR: Change the lists as they are stored now, not as this window last saw them:
+     * another window may have saved since.
+     */
+    private async changeLists(change: (saved: SavedLists) => Partial<SavedLists>): Promise<void> {
+        const { history: historyKey, favorites: favoritesKey } = this.storageKeys;
+        const data = await storage.change([historyKey, favoritesKey], saved => {
+            const { history, favorites } = change(getLists(saved, this.storageKeys));
+            return {
+                ...(history && { [historyKey]: history }),
+                ...(favorites && { [favoritesKey]: favorites }),
+            };
+        });
+        this.setLists(data);
     }
 
-    private async saveFavorites(): Promise<void> {
-        await storage.set({ [this.favoritesKey]: this.favorites });
+    private setLists(data: StorageItems): void {
+        const { history, favorites } = getLists(data, this.storageKeys);
+        this.history = history;
+        this.favorites = favorites;
+    }
+
+    private buildEntry(content: string, metadata?: Record<string, unknown>): HistoryEntry {
+        return {
+            // LADR: Not the time: two windows can save in the same millisecond
+            id: crypto.randomUUID(),
+            [this.contentProperty]: content,
+            timestamp: Date.now(),
+            ...metadata,
+        };
     }
 }

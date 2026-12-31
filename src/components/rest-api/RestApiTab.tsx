@@ -5,11 +5,12 @@ import { useConnection } from '../../contexts/ConnectionContext';
 import { executeRestRequest } from '../../api/salesforce';
 import { ConnectionSwitchedError, isStoppedRead } from '../../api/connection-run';
 import { shouldShowBody } from '../../lib/rest-api-utils';
+import { getMostRecentContent, REST_API_HISTORY } from '../../lib/history-manager';
 import type { RestApiResponse } from '../../types/salesforce';
 import { CollapseChevron } from '../collapse-chevron/CollapseChevron';
 import { useToast } from '../../contexts/ToastContext';
 import styles from './RestApiTab.module.css';
-import { getPlatform, storage } from '../../platform';
+import { getPlatform } from '../../platform';
 
 type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
@@ -35,32 +36,7 @@ export function RestApiTab() {
     const showBodyInput = shouldShowBody(method);
 
     useEffect(() => {
-        storage.get(['restApiHistory', 'restApiFavorites']).then(data => {
-            const history = data.restApiHistory as
-                | Array<{ request: string; timestamp: number }>
-                | undefined;
-            const favorites = data.restApiFavorites as
-                | Array<{ request: string; timestamp: number }>
-                | undefined;
-
-            const lastHistory = history?.[0];
-            const lastFavorite = favorites?.reduce(
-                (latest, fav) => (!latest || fav.timestamp > latest.timestamp ? fav : latest),
-                undefined as (typeof favorites)[0] | undefined
-            );
-
-            let lastRequest: string | undefined;
-            if (lastHistory && lastFavorite) {
-                lastRequest =
-                    lastHistory.timestamp > lastFavorite.timestamp
-                        ? lastHistory.request
-                        : lastFavorite.request;
-            } else if (lastHistory) {
-                lastRequest = lastHistory.request;
-            } else if (lastFavorite) {
-                lastRequest = lastFavorite.request;
-            }
-
+        getMostRecentContent(REST_API_HISTORY).then(lastRequest => {
             if (!lastRequest) return;
 
             try {

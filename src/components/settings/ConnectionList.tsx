@@ -12,8 +12,7 @@ interface ConnectionListProps {
 }
 
 export function ConnectionList({ onEditConnection }: ConnectionListProps) {
-    const { connections, activeConnection, removeConnection, setActiveConnection } =
-        useConnection();
+    const { connections, activeConnection, removeConnection } = useConnection();
     const [showAddForm, setShowAddForm] = useState(false);
     const [loginDomain, setLoginDomain] = useState('auto');
     const [customDomain, setCustomDomain] = useState('');
@@ -73,13 +72,9 @@ export function ConnectionList({ onEditConnection }: ConnectionListProps) {
                 : '';
             if (!confirm(`${warning}Remove this connection?`)) return;
 
-            if (wasActive) {
-                setActiveConnection(null);
-            }
-
             await removeConnection(connectionId);
         },
-        [activeConnection?.id, setActiveConnection, removeConnection]
+        [activeConnection?.id, removeConnection]
     );
 
     return (

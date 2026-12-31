@@ -19,6 +19,7 @@ jobs:
       contents: read
       pull-requests: write
       issues: read
+      checks: read
 
     steps:
       - name: Checkout repository
@@ -27,7 +28,17 @@ jobs:
           # Merge commit + its parent, so `git diff HEAD^1 HEAD` is the PR diff
           fetch-depth: 2
 
+      # The last review still applies when a push only raises the version
+      - name: Check for a version-only push
+        id: version-bump
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/check-version-bump.js claude-review
+
       - name: Run Claude Code Review
+        if: steps.version-bump.outputs.skip != 'true'
         # Explicit bash adds pipefail, so a failed review still fails through tee
         shell: bash
         env:
@@ -61,7 +72,7 @@ jobs:
       # Runs even if the review failed: every run must leave a comment, and the job fails if it can't.
       # Cancelled runs are the exception: a newer push has replaced them
       - name: Post review summary to PR
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.version-bump.outputs.skip != 'true' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}

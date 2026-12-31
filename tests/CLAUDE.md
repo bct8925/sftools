@@ -586,6 +586,8 @@ includes `specs/`, so `npm run test:extension` stays offline). `setup.ts` then:
 | X-L-031 | A refresh in one window reaches Query suggestions in another (same faked field) | none |
 | X-L-032 | Each org keeps its own Query suggestions across a refresh and org switches (same faked field) | none |
 | X-L-033 | Every object the Record Viewer describes at once stays in the cache | none |
+| X-L-035 | Salesforce rejects one of two edited rows: only that row stays unsaved and is sent again | 2 Accounts, deleted in `afterEach` |
+| X-L-036 | Edits made while a query save runs stay unsaved, and the next save sends them (the route only delays the save) | 2 Accounts, deleted in `afterEach` |
 
 The proxy tests (X-L-006..010, X-L-017..019) need `npm --prefix sftools-proxy ci`. They install the native host only in
 the test's temporary browser profile (`live/native-host.ts`), so your own proxy install isn't touched.

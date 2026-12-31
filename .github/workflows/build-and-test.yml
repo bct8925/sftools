@@ -19,6 +19,7 @@ jobs:
       contents: read
       pull-requests: write
       actions: read
+      checks: read
 
     steps:
       - name: Checkout repository
@@ -26,20 +27,34 @@ jobs:
         with:
           clean: true
 
+      # The check is required to merge, so it must still run and pass, only without the work
+      - name: Check for a version-only push
+        id: version-bump
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/check-version-bump.js build-and-test
+
       - name: Clean build caches
+        if: steps.version-bump.outputs.skip != 'true'
         run: rm -rf dist node_modules/.vite
 
       - name: Install dependencies
+        if: steps.version-bump.outputs.skip != 'true'
         run: npm ci
 
       - name: Install proxy dependencies
+        if: steps.version-bump.outputs.skip != 'true'
         run: npm ci --prefix sftools-proxy
 
       - name: Install Playwright browser
+        if: steps.version-bump.outputs.skip != 'true'
         run: npx playwright install chromium
 
       - name: Run unit tests
         id: unit-tests
+        if: steps.version-bump.outputs.skip != 'true'
         run: npm run test:unit -- --reporter=github-actions --reporter=json --outputFile=test-results.json
         continue-on-error: true
 

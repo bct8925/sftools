@@ -16,18 +16,15 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { getExtensionContext, createPageObjects, openApp, openRecord } from '../test-utils';
-import { installNativeHost, type NativeHost } from './native-host';
-import { getStorage, recordDirectRequests, setStorage, stopServiceWorker } from './live-utils';
+import {
+    getStorage,
+    isProxyConnected,
+    recordDirectRequests,
+    setStorage,
+    setupColdStart,
+} from './live-utils';
 
 const SOQL = 'SELECT Id, Name FROM Organization';
-
-/** Turn the proxy on with the given host installed, and leave the service worker stopped */
-async function setupColdStart(host: NativeHost): Promise<void> {
-    const { userDataDir, extensionId } = getExtensionContext();
-    installNativeHost(userDataDir, extensionId, host);
-    await setStorage({ proxyEnabled: true });
-    await stopServiceWorker();
-}
 
 async function runQuery(): Promise<string> {
     const { page } = getExtensionContext();
@@ -37,13 +34,6 @@ async function runQuery(): Promise<string> {
     const status = await queryTab.getStatus();
     expect(status.type, status.text).toBe('success');
     return (await page.locator('[data-testid="query-results"] table').textContent()) ?? '';
-}
-
-async function isProxyConnected(): Promise<boolean> {
-    const { page } = getExtensionContext();
-    return page.evaluate(
-        async () => (await chrome.runtime.sendMessage({ type: 'getProxyInfo' })).connected
-    );
 }
 
 describe('Extension live mode: requests while a page opens (X-L-006..010)', () => {
@@ -125,9 +115,14 @@ describe('Extension live mode: requests while a page opens (X-L-006..010)', () =
         const heldFor = direct.requests[0].sentAt - openedAt;
         const results = await runQuery();
 
+        const connection = await getExtensionContext().page.evaluate(() =>
+            chrome.runtime.sendMessage({ type: 'connectProxy' })
+        );
+
         // Asserts
         expect(heldFor).toBeLessThan(1900);
         expect(results).toContain(liveOrgs!.primary.orgId.substring(0, 15));
+        expect(connection.error).toContain('Check that it is installed');
     });
 
     it('X-L-010: a held request keeps its connection when the user switches orgs', async () => {

@@ -71,7 +71,11 @@ export class DataImportTabPage extends BasePage {
 
     async selectObject(name: string): Promise<void> {
         await this.tabContent.getByPlaceholder('Search objects...').fill(name);
-        await this.tabContent.locator('li', { hasText: name }).click();
+        await this.tabContent
+            .locator('li')
+            .filter({ has: this.page.getByText(name, { exact: true }) })
+            .first()
+            .click();
     }
 
     async uploadCsv(content: string): Promise<void> {

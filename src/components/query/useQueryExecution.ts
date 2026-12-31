@@ -52,13 +52,10 @@ interface UseQueryExecutionOptions {
     ) => Promise<void>;
 }
 
-/**
- * Hook that provides query execution functionality.
- * Extracted from QueryTab to reduce complexity.
- */
 export function useQueryExecution(options: UseQueryExecutionOptions) {
     const { isAuthenticated, activeConnection } = useConnection();
-    // A ref, so a callback the editor kept from an earlier render still reads the current label
+    // LADR: A ref, so a callback the editor kept from an earlier render still reads the current
+    // label
     const labelRef = useRef('');
     labelRef.current = activeConnection?.label ?? '';
     const toast = useToast();
@@ -66,7 +63,6 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
     // The newest run of each tab, which owns that tab's loading state
     const latestRunsRef = useRef(new Map<string, ConnectionRun>());
 
-    // Check if query results are editable
     const isEditable = useCallback((columns: QueryColumn[], objectName: string | null): boolean => {
         const hasIdColumn = columns.some(col => col.path === 'Id');
         if (!hasIdColumn) return false;
@@ -79,7 +75,6 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
         return true;
     }, []);
 
-    // Extract columns from record when no metadata
     const extractColumnsFromRecord = useCallback((record: SObject): QueryColumn[] => {
         return Object.keys(record)
             .filter(key => key !== 'attributes')
@@ -91,8 +86,6 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
             }));
     }, []);
 
-    // Execute query and fetch data
-    // Returns success status, object name, and total size if successful
     const fetchQueryData = useCallback(
         async (
             tabId: string,
@@ -116,7 +109,6 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
                     run
                 );
 
-                // Process columns
                 let columns: QueryColumn[];
                 if (result.columnMetadata.length > 0) {
                     columns = flattenColumnMetadata(result.columnMetadata);
@@ -128,7 +120,6 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
 
                 const canEdit = isEditable(columns, result.entityName);
 
-                // Fetch field metadata if editable
                 let fieldDescribe: Record<string, FieldDescribe> | null = null;
                 if (canEdit && result.entityName) {
                     try {
@@ -142,7 +133,7 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
                     }
                 }
 
-                // The catch above also swallows a stopped run
+                // LADR: The catch above also swallows a stopped run
                 run.assertActive();
 
                 options.setResults(tabId, {
@@ -154,14 +145,13 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
                     objectName: result.entityName,
                     isEditable: canEdit && fieldDescribe !== null,
                     fieldDescribe,
-                    // A switch part way through leaves it unknown where the rows came from
+                    // LADR: A switch part way through leaves it unknown where the rows came from
                     connection: isActiveResultConnection(connection) ? connection : null,
                 });
 
                 toast.update(activeToastRef.current!, `${result.totalSize} record(s)`, 'success');
                 activeToastRef.current = null;
 
-                // Clear filter
                 options.setFilterText('');
                 return {
                     success: true,
@@ -193,7 +183,6 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
         ]
     );
 
-    // Execute query
     const executeQuery = useCallback(async () => {
         const query = options.editorRef.current?.getValue().trim() ?? '';
 
@@ -209,7 +198,6 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
 
         const normalized = options.normalizeQuery(query);
 
-        // Check if query already exists as a tab
         const existingTab = options.findTabByQuery(normalized);
         if (existingTab) {
             options.setActiveTab(existingTab.id);
@@ -223,7 +211,6 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
             return;
         }
 
-        // Create new tab
         const tabId = options.addTab(query);
         const result = await fetchQueryData(tabId, query);
         if (result.success) {
@@ -243,7 +230,6 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
         fetchQueryData,
     ]);
 
-    // Load more results for paginated query
     const loadMore = useCallback(
         async (tabId: string, nextRecordsUrl: string) => {
             options.setLoadingMore(tabId, true);

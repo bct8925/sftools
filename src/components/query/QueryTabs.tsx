@@ -1,26 +1,16 @@
-// Query Tabs - Tab bar for multiple query result tabs
 import { useCallback, useEffect, useRef } from 'react';
 import { icons } from '../../lib/icons';
 import type { QueryTabState } from './useQueryState';
 import styles from './QueryTab.module.css';
 
 interface QueryTabsProps {
-    /** List of all query tabs */
     tabs: QueryTabState[];
-    /** Currently active tab ID */
     activeTabId: string | null;
-    /** Called when a tab is clicked to switch */
     onTabSelect: (tabId: string) => void;
-    /** Called to refresh a tab's query */
     onTabRefresh: (tabId: string) => void;
-    /** Called to close a tab */
     onTabClose: (tabId: string) => void;
 }
 
-/**
- * Tab bar component for managing multiple query result tabs.
- * Displays tabs for each executed query with refresh/close buttons.
- */
 export function QueryTabs({
     tabs,
     activeTabId,
@@ -41,7 +31,6 @@ export function QueryTabs({
         el?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
     }, [activeTabId]);
 
-    // Get display label for a tab
     const getTabLabel = useCallback((tab: QueryTabState): string => {
         if (tab.objectName) {
             return tab.objectName;
@@ -51,7 +40,6 @@ export function QueryTabs({
         return `${tab.query.substring(0, maxLength)}...`;
     }, []);
 
-    // Handle tab click
     const handleTabClick = useCallback(
         (tabId: string) => {
             onTabSelect(tabId);
@@ -59,7 +47,6 @@ export function QueryTabs({
         [onTabSelect]
     );
 
-    // Handle refresh click
     const handleRefreshClick = useCallback(
         (e: React.MouseEvent, tabId: string) => {
             e.stopPropagation();
@@ -68,7 +55,6 @@ export function QueryTabs({
         [onTabRefresh]
     );
 
-    // Handle close click
     const handleCloseClick = useCallback(
         (e: React.MouseEvent, tabId: string) => {
             e.stopPropagation();

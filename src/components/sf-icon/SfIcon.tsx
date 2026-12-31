@@ -6,9 +6,6 @@ interface SfIconProps {
     className?: string;
 }
 
-/**
- * Display-only icon component that renders SVG icons from the icons library.
- */
 export function SfIcon({ name, className }: SfIconProps) {
     const icon = icons[name];
 

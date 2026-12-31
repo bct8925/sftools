@@ -1,12 +1,9 @@
-/* Shared styles for utility tools */
-
 .toolDescription {
     margin-bottom: 1rem;
     color: var(--text-muted);
     font-size: 14px;
 }
 
-/* Status Row */
 .toolStatus {
     display: flex;
     align-items: center;
@@ -22,7 +19,6 @@
     color: var(--text-main);
 }
 
-/* Search Results */
 .toolResults {
     margin-top: 0.75rem;
 }
@@ -71,7 +67,6 @@
     border-radius: var(--radius-md);
 }
 
-/* Links in results */
 .toolLink {
     color: var(--primary-color);
     text-decoration: none;
@@ -82,7 +77,6 @@
     text-decoration: underline;
 }
 
-/* Summary box */
 .toolSummary {
     padding: 1rem;
     background: var(--bg-color);
@@ -91,7 +85,6 @@
     line-height: 1.6;
 }
 
-/* Selected item display */
 .toolSelected {
     padding: 0.75rem;
     background: var(--bg-color);
@@ -99,14 +92,12 @@
     margin-bottom: 1rem;
 }
 
-/* Divider */
 .toolDivider {
     height: 1px;
     background: var(--border-color);
     margin: 1rem 0;
 }
 
-/* Section title within a card */
 .toolSectionTitle {
     font-size: 13px;
     font-weight: 600;
@@ -116,14 +107,12 @@
     letter-spacing: 0.5px;
 }
 
-/* Button row */
 .debugLogsButtons {
     display: flex;
     gap: 0.5rem;
     flex-wrap: wrap;
 }
 
-/* Search Box Component */
 .searchBox {
     position: relative;
 }

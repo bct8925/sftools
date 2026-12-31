@@ -1,4 +1,3 @@
-// Query Tab - SOQL Query Editor with tabbed results (React version)
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { useConnection } from '../../contexts/ConnectionContext';
 import { useToast } from '../../contexts/ToastContext';
@@ -33,14 +32,9 @@ const DEFAULT_QUERY = `SELECT
 FROM Account
 LIMIT 10`;
 
-/**
- * Query Tab - Main SOQL query editor with multi-tab results support.
- * Migrated from Web Component to React.
- */
 export function QueryTab() {
     const { isAuthenticated, activeConnection } = useConnection();
 
-    // Query state management
     const {
         state,
         activeTab,
@@ -63,17 +57,15 @@ export function QueryTab() {
         removeRecords,
     } = useQueryState();
 
-    // UI state
     const [useToolingApi, setUseToolingApi] = useState(false);
     const [includeDeleted, setIncludeDeleted] = useState(false);
     const [editingEnabled, setEditingEnabled] = useState(false);
     const [bulkExportInProgress, setBulkExportInProgress] = useState(false);
     const [isQueryCollapsed, setIsQueryCollapsed] = useState(false);
-    // Results start collapsed for a cleaner initial view; they auto-expand when
+    // LADR: Results start collapsed for a cleaner initial view; they auto-expand when
     // a query is run or a result tab is refreshed.
     const [isResultsCollapsed, setIsResultsCollapsed] = useState(true);
 
-    // Editor display settings
     const [lineNumbers, setLineNumbers] = useState<'on' | 'off'>('on');
     const [wordWrap, setWordWrap] = useState<'on' | 'off'>('on');
     const [autocomplete, setAutocomplete] = useState<'on' | 'off'>('on');
@@ -83,22 +75,17 @@ export function QueryTab() {
     const toast = useToast();
     const toastIdRef = useRef<string | null>(null);
 
-    // Filter hook
     const { filterText, setFilterText, handleFilterChange } = useFilteredResults();
 
-    // Editor ref and initial query state
     const editorRef = useRef<QueryEditorRef>(null);
     const [initialQuery, setInitialQuery] = useState<string | null>(null);
 
-    // Load last query from history or favorites on mount (whichever is more recent)
     useEffect(() => {
         getMostRecentContent(QUERY_HISTORY).then(lastQuery => {
-            // Set resolved initial query (use DEFAULT_QUERY if no history)
             setInitialQuery(lastQuery ?? DEFAULT_QUERY);
         });
     }, []);
 
-    // Load editor settings on mount
     useEffect(() => {
         storage.get('queryEditorSettings').then(data => {
             const settings = data.queryEditorSettings as
@@ -115,7 +102,6 @@ export function QueryTab() {
         });
     }, []);
 
-    // Persist editor settings when they change
     useEffect(() => {
         if (!editorSettingsLoadedRef.current) return;
         storage.set({
@@ -123,13 +109,11 @@ export function QueryTab() {
         });
     }, [lineNumbers, wordWrap, autocomplete]);
 
-    // History ref
     const historyRef = useRef<ScriptHistoryRef>(null);
     const saveToHistory = useCallback(async (query: string, metadata?: { objectName?: string }) => {
         await historyRef.current?.saveToHistory(query, metadata);
     }, []);
 
-    // Query execution hook
     const { fetchQueryData, executeQuery, loadMore } = useQueryExecution({
         editorRef,
         useToolingApi,
@@ -147,7 +131,6 @@ export function QueryTab() {
         saveToHistory,
     });
 
-    // Handle connection change - clear autocomplete state
     useEffect(() => {
         clearQueryAutocompleteState();
     }, [activeConnection?.id]);
@@ -159,13 +142,11 @@ export function QueryTab() {
         )
     );
 
-    // Run the current query and reveal the results panel
     const runQuery = useCallback(() => {
         setIsResultsCollapsed(false);
         executeQuery();
     }, [executeQuery]);
 
-    // Handle tab refresh
     const handleTabRefresh = useCallback(
         async (tabId: string) => {
             const tab = state.tabs.find(t => t.id === tabId);
@@ -189,7 +170,6 @@ export function QueryTab() {
         [state.tabs, fetchQueryData]
     );
 
-    // Handle tab select
     const handleTabSelect = useCallback(
         (tabId: string) => {
             const tab = state.tabs.find(t => t.id === tabId);
@@ -202,7 +182,6 @@ export function QueryTab() {
         [state.tabs, setActiveTab]
     );
 
-    // Handle tab close
     const handleTabClose = useCallback(
         (tabId: string) => {
             removeTab(tabId);
@@ -213,7 +192,6 @@ export function QueryTab() {
     // Values being saved now, by record ID
     const savingRef = useRef(new Map<string, Record<string, unknown>>());
 
-    // Handle field change in table
     const handleFieldChange = useCallback(
         (recordId: string, fieldName: string, newValue: unknown, originalValue: unknown) => {
             if (!activeTab) return;
@@ -223,7 +201,8 @@ export function QueryTab() {
                     ? newValue !== null && newValue !== undefined && newValue !== ''
                     : String(originalValue) !== String(newValue ?? '');
 
-            // The running save will replace the original value, so putting it back is an edit too
+            // LADR: The running save will replace the original value, so putting it back is an edit
+            // too
             const isBeingSaved = fieldName in (savingRef.current.get(recordId) ?? {});
 
             if (isChanged || isBeingSaved) {
@@ -235,17 +214,14 @@ export function QueryTab() {
         [activeTab, setModified, clearModified]
     );
 
-    // Export current results as CSV
     const exportCurrentResults = useCallback(() => {
         if (!activeTab || activeTab.records.length === 0) return;
 
         const rows: string[] = [];
 
-        // Headers
         const headers = activeTab.columns.map(col => escapeCsvField(col.title));
         rows.push(headers.join(','));
 
-        // Data rows
         for (const record of activeTab.records) {
             const row = activeTab.columns.map(col => {
                 const value = getValueByPath(record, col.path);
@@ -260,7 +236,6 @@ export function QueryTab() {
         downloadCsv(csv, filename);
     }, [activeTab]);
 
-    // Bulk export
     const handleBulkExport = useCallback(async () => {
         const query = editorRef.current?.getValue().trim() ?? '';
 
@@ -324,7 +299,6 @@ export function QueryTab() {
         }
     }, [isAuthenticated, useToolingApi, includeDeleted, bulkExportInProgress, toast]);
 
-    // Save changes
     const handleSaveChanges = useCallback(async () => {
         if (!activeTab || activeTab.modifiedRecords.size === 0 || !activeTab.objectName) {
             return;
@@ -360,14 +334,12 @@ export function QueryTab() {
         }
     }, [activeTab, toast, markSaved]);
 
-    // Clear changes
     const handleClearChanges = useCallback(() => {
         if (activeTab) {
             clearAllModified(activeTab.id);
         }
     }, [activeTab, clearAllModified]);
 
-    // Toggle selection for a single record
     const handleToggleSelection = useCallback(
         (recordId: string) => {
             if (activeTab) toggleRecordSelection(activeTab.id, recordId);
@@ -375,7 +347,6 @@ export function QueryTab() {
         [activeTab, toggleRecordSelection]
     );
 
-    // Select all or clear selection for visible records
     const handleToggleSelectAll = useCallback(
         (recordIds: string[]) => {
             if (!activeTab) return;
@@ -388,7 +359,6 @@ export function QueryTab() {
         [activeTab, selectAllRecords, clearSelection]
     );
 
-    // Delete selected records
     const handleDeleteSelected = useCallback(async () => {
         if (!activeTab || activeTab.selectedRecords.size === 0 || !activeTab.objectName) return;
 
@@ -428,7 +398,6 @@ export function QueryTab() {
         }
     }, [activeTab, toast, removeRecords]);
 
-    // Toggle editor settings
     const handleLineNumbersChange = useCallback((checked: boolean) => {
         setLineNumbers(checked ? 'on' : 'off');
     }, []);
@@ -441,23 +410,20 @@ export function QueryTab() {
         setAutocomplete(checked ? 'on' : 'off');
     }, []);
 
-    // Handle query selection from history
     const handleSelectQuery = useCallback((query: string) => {
         editorRef.current?.setValue(query);
     }, []);
 
-    // Handle load more results
     const handleLoadMore = useCallback(() => {
         if (activeTab?.nextRecordsUrl && isActiveResultConnection(activeTab.connection)) {
             loadMore(activeTab.id, activeTab.nextRecordsUrl);
         }
     }, [activeTab, loadMore]);
 
-    // Derived state
     const hasResults = activeTab && activeTab.records.length > 0 && !activeTab.error;
     const hasModifications = activeTab && activeTab.modifiedRecords.size > 0;
     const isEditMode = editingEnabled && activeTab?.isEditable;
-    // Rows read through another Connection stay on screen, but nothing can be sent for them
+    // LADR: Rows read through another Connection stay on screen, but nothing can be sent for them
     const isReadOnly =
         !!activeTab &&
         activeTab.records.length > 0 &&
@@ -483,7 +449,6 @@ export function QueryTab() {
 
     return (
         <div className={styles.queryTab} data-testid="query-tab">
-            {/* Query Editor Card - grows to fill when results are collapsed */}
             <div
                 className={`card ${isResultsCollapsed && !isQueryCollapsed ? styles.editorCardExpanded : ''}`}
             >
@@ -565,7 +530,6 @@ export function QueryTab() {
                 </div>
             </div>
 
-            {/* Results Card */}
             <div
                 className={`card ${styles.resultsCard} ${isResultsCollapsed ? styles.resultsCardCollapsed : ''}`}
             >

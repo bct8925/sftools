@@ -10,10 +10,6 @@ interface EventsSettingsModalProps {
     onClose: () => void;
 }
 
-/**
- * Settings modal for the Events (Streaming) tab.
- * Contains replay configuration options.
- */
 export function EventsSettingsModal({
     replayPreset,
     onReplayPresetChange,

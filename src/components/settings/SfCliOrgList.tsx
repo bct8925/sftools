@@ -10,7 +10,7 @@ const PRODUCTION_LOGIN = 'https://login.salesforce.com';
 const SANDBOX_LOGIN = 'https://test.salesforce.com';
 
 /**
- * Settings > Connections in VS Code.
+ * LADR: Settings > Connections in VS Code.
  * Orgs come from the Salesforce CLI, so this lists them and offers "Use",
  * "Set as default" (sf config set target-org), "Refresh" and "Log in" (which runs
  * `sf org login web` in the extension host).

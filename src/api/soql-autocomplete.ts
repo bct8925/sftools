@@ -1,5 +1,4 @@
-// SOQL Autocomplete for Query Tab
-// Editor-agnostic: produces neutral CompletionSuggestions that the Monaco editor (Chrome)
+// LADR: Editor-agnostic: produces neutral CompletionSuggestions that the Monaco editor (Chrome)
 // and the VS Code extension each map to their own completion items.
 import { parseQuery } from '@jetstreamapp/soql-parser-js';
 import type { CompletionKind, CompletionSource, CompletionSuggestion } from '../lib/completion';
@@ -10,13 +9,15 @@ import { getGlobalDescribe, getObjectDescribe } from './describe-cache';
 // How long to leave a describe that failed before asking for it again
 const RETRY_DELAY_MS = 30_000;
 
-// Module state. It holds no describes: the describe cache answers repeat calls from memory,
+// LADR: Module state. It holds no describes: the describe cache answers repeat calls from memory,
 // so a refresh anywhere reaches the next suggestion.
 interface AutocompleteState {
     active: boolean;
-    /** Last FROM object that could be read, since a half-typed query often can't be parsed */
+    /** LADR: Last FROM object that could be read, since a half-typed query often can't be parsed */
     fromObject: string | null;
-    /** When each describe last failed, so that a wrong name isn't asked for on every keystroke */
+    /**
+     * LADR: When each describe last failed, so that a wrong name isn't asked for on every keystroke
+     */
     failedAt: Map<string, number>;
 }
 
@@ -26,7 +27,6 @@ const state: AutocompleteState = {
     failedAt: new Map(),
 };
 
-// SOQL Keywords
 interface KeywordDefinition {
     name: string;
     description: string;
@@ -64,7 +64,6 @@ const SOQL_KEYWORDS: KeywordDefinition[] = [
     { name: 'EXCLUDES', description: 'Multi-select picklist excludes value' },
 ];
 
-// Aggregate functions
 const AGGREGATE_FUNCTIONS: FunctionDefinition[] = [
     { name: 'COUNT', signature: 'COUNT()', description: 'Count of records' },
     { name: 'COUNT', signature: 'COUNT(field)', description: 'Count of non-null values' },
@@ -79,7 +78,6 @@ const AGGREGATE_FUNCTIONS: FunctionDefinition[] = [
     { name: 'MAX', signature: 'MAX(field)', description: 'Maximum value' },
 ];
 
-// Universal fields that exist on all SObjects
 const UNIVERSAL_FIELDS: FieldDescribe[] = [
     {
         name: 'Id',
@@ -101,7 +99,6 @@ const UNIVERSAL_FIELDS: FieldDescribe[] = [
     } as FieldDescribe,
 ];
 
-// Date literals
 const DATE_LITERALS: KeywordDefinition[] = [
     { name: 'TODAY', description: 'Current date' },
     { name: 'YESTERDAY', description: 'Previous day' },
@@ -126,7 +123,6 @@ const DATE_LITERALS: KeywordDefinition[] = [
     { name: 'NEXT_N_MONTHS:n', description: 'Next n months' },
 ];
 
-// Parse SOQL query with error handling
 function parseSOQL(text: string): { sObject?: string } | null {
     try {
         return parseQuery(text, { allowPartialQuery: true });
@@ -135,7 +131,6 @@ function parseSOQL(text: string): { sObject?: string } | null {
     }
 }
 
-// Extract FROM object
 function extractFromObject(text: string): string | null {
     const parsed = parseSOQL(text);
     if (parsed?.sObject) {
@@ -144,7 +139,6 @@ function extractFromObject(text: string): string | null {
     return null;
 }
 
-// Detect which clause the cursor is in
 function detectClause(text: string, offset: number): string {
     const textBeforeCursor = text.substring(0, offset).toUpperCase();
 
@@ -160,14 +154,12 @@ function detectClause(text: string, offset: number): string {
         { name: 'OFFSET', pattern: /\bOFFSET\b/g },
     ];
 
-    // Find the last occurrence of each clause keyword
     let currentClause = 'SELECT';
     let maxIndex = -1;
 
     for (const { name, pattern } of clausePatterns) {
         let match;
         let lastIndex = -1;
-        // Reset regex lastIndex to ensure fresh search
         pattern.lastIndex = 0;
         while ((match = pattern.exec(textBeforeCursor)) !== null) {
             lastIndex = match.index;
@@ -184,7 +176,7 @@ function detectClause(text: string, offset: number): string {
 const WORD_CHAR = /\w/;
 const WHITESPACE = /\s/;
 
-// Extract dot chain from current position (e.g., "Account.Owner." -> ["Account", "Owner"]).
+// LADR: Extract dot chain from current position (e.g., "Account.Owner." -> ["Account", "Owner"]).
 // Scans backwards from the cursor in linear time. A regex anchored with `$` here
 // backtracks quadratically on long lines (a 100k-character line took seconds).
 function extractDotChain(text: string, offset: number): string[] | null {
@@ -196,7 +188,6 @@ function extractDotChain(text: string, offset: number): string[] | null {
     if (end === lineStart || text[end - 1] !== '.') return null;
     const chainEnd = end - 1;
 
-    // Walk back over the chain itself (word characters and dots)
     let start = chainEnd;
     while (start > lineStart && (WORD_CHAR.test(text[start - 1]) || text[start - 1] === '.')) {
         start--;
@@ -209,7 +200,6 @@ function extractDotChain(text: string, offset: number): string[] | null {
     return chain.length > 0 ? chain : null;
 }
 
-// Map field types to completion item kinds
 function getCompletionKind(field: FieldDescribe): CompletionKind {
     if (field.calculated) {
         return 'constant';
@@ -243,7 +233,7 @@ async function loadDescribe<T>(name: string, load: () => Promise<T>): Promise<T 
     try {
         return await load();
     } catch (error) {
-        // The user switched org, so nothing is wrong with this object
+        // LADR: The user switched org, so nothing is wrong with this object
         if (isStoppedRead(error)) return null;
 
         console.error(`Failed to load ${name} describe:`, error);
@@ -261,7 +251,7 @@ async function getObjects(): Promise<SObjectDescribe[]> {
     return describe?.sobjects ?? [];
 }
 
-// Map a FROM name to the org's spelling of it. Returns null for a name that is only the
+// LADR: Map a FROM name to the org's spelling of it. Returns null for a name that is only the
 // start of a known object (the user is still typing it, e.g. "Acc"), so each keystroke
 // doesn't fire a describe request. Unknown names are passed through, since the cached
 // global describe may predate a newly created object.
@@ -276,9 +266,8 @@ async function resolveObjectName(objectName: string): Promise<string | null> {
     return isPrefix ? null : objectName;
 }
 
-// Resolve a relationship chain to get the target object. Related objects are described only
-// when the user traverses into them: describing every lookup target up front (hundreds for
-// objects like Task) froze the extension.
+// LADR: Related objects are described only when the user traverses into them: describing every
+// lookup target up front (hundreds for objects like Task) froze the extension.
 async function resolveRelationshipChain(
     baseObject: string,
     chain: string[]
@@ -298,7 +287,6 @@ async function resolveRelationshipChain(
     return currentObject;
 }
 
-// Build field suggestions
 function buildFieldSuggestions(
     fields: FieldDescribe[],
     sortPrefix: string = '1'
@@ -313,7 +301,6 @@ function buildFieldSuggestions(
     }));
 }
 
-// Build relationship name suggestions
 function buildRelationshipSuggestions(fields: FieldDescribe[]): CompletionSuggestion[] {
     const suggestions: CompletionSuggestion[] = [];
 
@@ -334,7 +321,6 @@ function buildRelationshipSuggestions(fields: FieldDescribe[]): CompletionSugges
     return suggestions;
 }
 
-// Build object name suggestions (for FROM clause)
 async function buildObjectSuggestions(): Promise<CompletionSuggestion[]> {
     return (await getObjects())
         .filter(obj => obj.queryable)
@@ -347,11 +333,9 @@ async function buildObjectSuggestions(): Promise<CompletionSuggestion[]> {
         }));
 }
 
-// Build keyword suggestions
 function buildKeywordSuggestions(clause: string): CompletionSuggestion[] {
     const suggestions: CompletionSuggestion[] = [];
 
-    // Context-aware keyword filtering
     let keywords = SOQL_KEYWORDS;
     if (clause === 'ORDER BY') {
         keywords = SOQL_KEYWORDS.filter(k =>
@@ -373,7 +357,6 @@ function buildKeywordSuggestions(clause: string): CompletionSuggestion[] {
     return suggestions;
 }
 
-// Build aggregate function suggestions
 function buildAggregateSuggestions(): CompletionSuggestion[] {
     return AGGREGATE_FUNCTIONS.map(fn => ({
         label: fn.name,
@@ -386,7 +369,6 @@ function buildAggregateSuggestions(): CompletionSuggestion[] {
     }));
 }
 
-// Build date literal suggestions
 function buildDateLiteralSuggestions(): CompletionSuggestion[] {
     return DATE_LITERALS.map(dl => ({
         label: dl.name,
@@ -399,7 +381,6 @@ function buildDateLiteralSuggestions(): CompletionSuggestion[] {
 }
 
 /**
- * SOQL suggestions for the cursor position.
  * Returns [] while autocomplete is deactivated.
  * @param text - full query text
  * @param offset - cursor offset into `text`
@@ -420,11 +401,9 @@ export async function getSoqlCompletions(
     }
     const { fromObject } = state;
 
-    // Detect context
     const clause = detectClause(text, offset);
     const dotChain = extractDotChain(text, offset);
 
-    // Handle dot chain (relationship traversal)
     if (dotChain) {
         const target = fromObject && (await resolveRelationshipChain(fromObject, dotChain));
         const describe = target ? await describeObject(target) : null;
@@ -440,7 +419,6 @@ export async function getSoqlCompletions(
     const fromDescribe = fromObject ? await describeObject(fromObject) : null;
     const fields = fromDescribe?.fields ?? [];
 
-    // Build context-specific suggestions
     switch (clause) {
         case 'FROM':
             suggestions = await buildObjectSuggestions();
@@ -484,24 +462,20 @@ export async function getSoqlCompletions(
             break;
     }
 
-    // Always include keywords in all contexts
     suggestions.push(...buildKeywordSuggestions(clause));
 
     return suggestions;
 }
 
-/** Completion source for SOQL editors */
 export const soqlCompletionSource: CompletionSource = {
     triggerCharacters: ['.', ' '],
     provide: getSoqlCompletions,
 };
 
-// Activate autocomplete
 export function activateSOQLAutocomplete(): void {
     state.active = true;
 }
 
-// Deactivate autocomplete (suggestions return empty until re-activated)
 export function deactivateSOQLAutocomplete(): void {
     state.active = false;
 }

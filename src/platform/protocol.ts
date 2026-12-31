@@ -48,7 +48,6 @@ export type HostToWebviewEnvelope =
 
 export type WebviewToHostEnvelope = WebviewRequestEnvelope;
 
-/** Response to a `subscribe` message (streaming). */
 export interface SubscribeResponse {
     success: boolean;
     subscriptionId?: string;
@@ -139,7 +138,7 @@ export interface EditorCompleteRequest {
 }
 
 /**
- * Access tokens stay in the VS Code extension host (they come from the sf CLI).
+ * LADR: Access tokens stay in the VS Code extension host (they come from the sf CLI).
  * Connections handed to the webview carry this placeholder instead; the host swaps
  * it for the real token on every request it makes.
  */

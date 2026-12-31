@@ -1,6 +1,3 @@
-// Salesforce Service Module
-// All Salesforce API operations for the application
-
 import type {
     SObject,
     QueryResult,
@@ -19,10 +16,6 @@ import { forgetObjectDescribe, getObjectDescribe } from './describe-cache';
 import { salesforceRequest } from './salesforce-request';
 import { ensureTraceFlag, getLatestAnonymousLog } from './debug-logs';
 
-// ============================================================
-// Query Utilities
-// ============================================================
-
 /**
  * Escape special characters for SOQL LIKE clauses
  * Handles single quotes (for string literals) and LIKE wildcards
@@ -35,10 +28,6 @@ function escapeSoql(str: string): string {
         .replace(/_/g, '\\_');
 }
 
-// ============================================================
-// Describes (Re-exports)
-// ============================================================
-
 export {
     getGlobalDescribe,
     getObjectDescribe,
@@ -46,18 +35,11 @@ export {
     migrateDescribeCache,
 } from './describe-cache';
 
-// ============================================================
-// User & Session
-// ============================================================
-
 interface ChatterUser {
     id: string;
     name: string;
 }
 
-/**
- * Get current user ID
- */
 export async function getCurrentUserId(run?: ConnectionRun): Promise<string> {
     const response = await salesforceRequest<ChatterUser>(
         `/services/data/v${API_VERSION}/chatter/users/me`,
@@ -69,18 +51,13 @@ export async function getCurrentUserId(run?: ConnectionRun): Promise<string> {
     return response.json.id;
 }
 
-// ============================================================
-// Apex Execution
-// ============================================================
-
 export interface ExecuteAnonymousResult {
     execution: ApexExecutionResult;
     debugLog: string | null;
 }
 
 /**
- * Execute anonymous Apex code
- * When debug is true, sets up trace flags and retrieves the debug log.
+ * LADR: When debug is true, sets up trace flags and retrieves the debug log.
  * When debug is false (default), skips trace flag setup and log retrieval for faster execution.
  * Switching org stops the run before its next step.
  */
@@ -89,16 +66,14 @@ export async function executeAnonymousApex(
     onProgress?: (message: string) => void,
     debug = false
 ): Promise<ExecuteAnonymousResult> {
-    // Apex can change anything, though it is sent as a GET
+    // LADR: Apex can change anything, though it is sent as a GET
     const run = new ConnectionRun({ changesData: true });
     if (debug) {
-        // Step 1: Setup trace flag
         onProgress?.('Setting up trace...');
         const userId = await getCurrentUserId(run);
         await ensureTraceFlag(userId, run);
     }
 
-    // Step 2: Execute the apex
     onProgress?.('Executing...');
     const encodedCode = encodeURIComponent(apexCode);
     const response = await salesforceRequest<ApexExecutionResult>(
@@ -111,7 +86,6 @@ export async function executeAnonymousApex(
         throw new Error('No execution result returned from API');
     }
 
-    // Step 3: Get debug log (only if debug mode and execution compiled)
     let debugLog: string | null = null;
     if (debug && execution.compiled) {
         onProgress?.('Fetching log...');
@@ -137,10 +111,6 @@ export interface QueryMoreResult {
     nextRecordsUrl: string | null;
 }
 
-/**
- * Execute a SOQL query with column metadata
- * Fetches column metadata first, then query results
- */
 export async function executeQueryWithColumns(
     soql: string,
     useToolingApi = false,
@@ -151,7 +121,7 @@ export async function executeQueryWithColumns(
     const apiPath = useToolingApi ? 'tooling/query' : includeDeleted ? 'queryAll' : 'query';
     const baseUrl = `/services/data/v${API_VERSION}/${apiPath}/?q=${encodedQuery}`;
 
-    // NOTE: These requests are intentionally sequential, not parallel.
+    // LADR: NOTE: These requests are intentionally sequential, not parallel.
     // The columns request acts as a validation gate — if the SOQL is invalid,
     // we get the error from this lightweight call before running the full data query.
     // This also ensures error messages come from the columns endpoint, which is consistent.
@@ -161,7 +131,6 @@ export async function executeQueryWithColumns(
     }>(`${baseUrl}&columns=true`, { run });
     const columnData = columnsResponse.json ?? { columnMetadata: [], entityName: null };
 
-    // Only proceed with data request if columns request succeeded
     const dataResponse = await salesforceRequest<QueryResult>(`${baseUrl}`, { run });
     const queryData = dataResponse.json ?? { records: [], totalSize: 0, done: true };
 
@@ -175,9 +144,6 @@ export async function executeQueryWithColumns(
     };
 }
 
-/**
- * Fetch more results from a paginated query using nextRecordsUrl
- */
 export async function fetchQueryMore(nextRecordsUrl: string): Promise<QueryMoreResult> {
     const response = await salesforceRequest<QueryResult>(nextRecordsUrl);
     const data = response.json;
@@ -189,18 +155,11 @@ export async function fetchQueryMore(nextRecordsUrl: string): Promise<QueryMoreR
     };
 }
 
-// ============================================================
-// SObject Operations
-// ============================================================
-
 export interface RecordWithRelationships {
     record: SObject;
     nameFieldMap: Record<string, string>;
 }
 
-/**
- * Get a single record with relationship names included
- */
 export async function getRecordWithRelationships(
     objectType: string,
     recordId: string,
@@ -208,7 +167,6 @@ export async function getRecordWithRelationships(
 ): Promise<RecordWithRelationships> {
     const run = new ConnectionRun();
 
-    // Collect unique referenced object types
     const referencedTypes = new Set<string>();
     for (const field of fields) {
         if (field.type === 'reference' && field.referenceTo?.length > 0) {
@@ -216,7 +174,6 @@ export async function getRecordWithRelationships(
         }
     }
 
-    // Get describes for all referenced types to find their name fields
     const nameFieldMap: Record<string, string> = {};
     if (referencedTypes.size > 0) {
         const describes = await Promise.all(
@@ -235,7 +192,6 @@ export async function getRecordWithRelationships(
         });
     }
 
-    // Build field list including relationship name fields
     const fieldNames = ['Id'];
     for (const field of fields) {
         if (field.name === 'Id') continue;
@@ -244,7 +200,6 @@ export async function getRecordWithRelationships(
         if (field.type === 'reference' && field.relationshipName && field.referenceTo?.length > 0) {
             const refType = field.referenceTo[0];
             const nameField = nameFieldMap[refType];
-            // Only include relationship field if the referenced object has a name field
             if (nameField) {
                 fieldNames.push(`${field.relationshipName}.${nameField}`);
             }
@@ -264,9 +219,6 @@ export async function getRecordWithRelationships(
     return { record: response.json.records[0], nameFieldMap };
 }
 
-/**
- * Update a record
- */
 export async function updateRecord(
     objectType: string,
     recordId: string,
@@ -288,10 +240,6 @@ export async function deleteRecord(objectType: string, recordId: string): Promis
     });
 }
 
-/**
- * Execute a generic REST API request
- * Returns raw response data for the REST API explorer
- */
 export async function executeRestRequest(
     endpoint: string,
     method: string,
@@ -325,11 +273,7 @@ export async function executeRestRequest(
     };
 }
 
-// ============================================================
-// Streaming Channels - Re-exported from streaming.ts
-// ============================================================
-
-// Re-exports for backward compatibility
+// LADR: Re-exports for backward compatibility
 export {
     getEventChannels,
     getPushTopics,
@@ -339,11 +283,7 @@ export {
     type PublishEventResult,
 } from './streaming';
 
-// ============================================================
-// Utils Tab - API Helpers
-// ============================================================
-
-// Re-export debug log functions for backward compatibility
+// LADR: Re-export debug log functions for backward compatibility
 export {
     getDebugLogStats,
     deleteDebugLogs,
@@ -359,9 +299,6 @@ interface User {
     Username: string;
 }
 
-/**
- * Search users by name or username
- */
 export async function searchUsers(searchTerm: string): Promise<User[]> {
     const escaped = escapeSoql(searchTerm);
     const query = encodeURIComponent(
@@ -373,9 +310,6 @@ export async function searchUsers(searchTerm: string): Promise<User[]> {
     return response.json?.records ?? [];
 }
 
-/**
- * Search flows by name
- */
 export async function searchFlows(searchTerm: string): Promise<FlowDefinition[]> {
     const escaped = escapeSoql(searchTerm);
     const query = encodeURIComponent(
@@ -387,9 +321,6 @@ export async function searchFlows(searchTerm: string): Promise<FlowDefinition[]>
     return response.json?.records ?? [];
 }
 
-/**
- * Get all versions of a flow
- */
 export async function getFlowVersions(flowDefinitionId: string): Promise<FlowVersion[]> {
     const query = encodeURIComponent(
         `SELECT Id, VersionNumber, Status, Description FROM Flow WHERE DefinitionId = '${flowDefinitionId}' ORDER BY VersionNumber DESC`
@@ -400,16 +331,9 @@ export async function getFlowVersions(flowDefinitionId: string): Promise<FlowVer
     return response.json?.records ?? [];
 }
 
-/**
- * Delete inactive flow versions
- */
 export async function deleteInactiveFlowVersions(versionIds: string[]): Promise<BulkDeleteResult> {
     return bulkDeleteTooling('Flow', versionIds, new ConnectionRun());
 }
-
-// ============================================================
-// Bulk API v2 - Query Export (Re-exports)
-// ============================================================
 
 export {
     createBulkQueryJob,
@@ -419,10 +343,6 @@ export {
     executeBulkQueryExport,
     type BulkQueryJob,
 } from './bulk-query';
-
-// ============================================================
-// Bulk API v2 - Ingest (Re-exports)
-// ============================================================
 
 export {
     createBulkIngestJob,
@@ -435,10 +355,6 @@ export {
     abortBulkIngestJob,
     executeBulkIngest,
 } from './bulk-ingest';
-
-// ============================================================
-// Formula Field Editor
-// ============================================================
 
 interface CustomField {
     Id: string;
@@ -456,14 +372,10 @@ export interface FormulaFieldMetadata {
     metadata: CustomField['Metadata'];
 }
 
-/**
- * Get formula field metadata from Tooling API
- */
 export async function getFormulaFieldMetadata(
     objectType: string,
     fieldName: string
 ): Promise<FormulaFieldMetadata> {
-    // Query the CustomField via Tooling API
     const query = encodeURIComponent(
         `SELECT Id, FullName, Metadata FROM CustomField WHERE TableEnumOrId = '${objectType}' AND DeveloperName = '${fieldName.replace(/__c$/, '')}'`
     );
@@ -484,9 +396,6 @@ export async function getFormulaFieldMetadata(
     };
 }
 
-/**
- * Update formula field via Tooling API
- */
 export async function updateFormulaField(
     objectType: string,
     fieldId: string,
@@ -512,7 +421,8 @@ export async function updateFormulaField(
             }
         );
     } finally {
-        // Also after an error: Salesforce may have saved the formula before the org switch or timeout
+        // LADR: Also after an error: Salesforce may have saved the formula before the org switch or
+        // timeout
         await forgetObjectDescribe(objectType, run.connectionId);
     }
 }

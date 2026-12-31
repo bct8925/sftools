@@ -1,4 +1,3 @@
-/* Home Screen Tile Grid */
 .homeScreen {
     display: flex;
     flex-direction: column;
@@ -65,7 +64,6 @@
     text-align: center;
 }
 
-/* Open Org button - fixed bottom left */
 .openOrgBtn {
     position: fixed;
     bottom: 20px;
@@ -93,7 +91,6 @@
     border-color: var(--primary-color);
 }
 
-/* Settings gear button - fixed bottom right */
 .settingsBtn {
     position: fixed;
     bottom: 20px;

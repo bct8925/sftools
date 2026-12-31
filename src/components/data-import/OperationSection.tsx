@@ -1,4 +1,3 @@
-// Operation and Object selection section
 import { useCallback } from 'react';
 import { ObjectSearchSelect } from './ObjectSearchSelect';
 import { OPERATIONS, OPERATION_LABELS } from './operations';

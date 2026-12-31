@@ -1,7 +1,4 @@
-// History & Favorites Manager for component tabs
 import { storage, type StorageItems } from '../platform';
-// Handles storage and data management for history/favorites lists
-
 export interface HistoryEntry<_T extends string = 'content'> {
     id: string;
     timestamp: number;
@@ -54,7 +51,7 @@ function getLists(data: StorageItems, storageKeys: StorageKeys): SavedLists {
 }
 
 /**
- * Get the content of the item used last, from history or favorites.
+ * LADR: Get the content of the item used last, from history or favorites.
  * History is stored newest first. Favorites aren't: using one only updates its timestamp.
  */
 export async function getMostRecentContent({
@@ -86,19 +83,11 @@ export class HistoryManager {
         this.contentProperty = options.contentProperty || 'content';
     }
 
-    /**
-     * Load history and favorites from storage
-     */
     async load(): Promise<void> {
         const { history, favorites } = this.storageKeys;
         this.setLists(await storage.get([history, favorites]));
     }
 
-    /**
-     * Save item to history
-     * If item is already in favorites, just update timestamp
-     * If item exists in history, move it to the top
-     */
     async saveToHistory(content: string, metadata?: Record<string, unknown>): Promise<void> {
         const trimmed = content.trim();
         if (!trimmed) return;
@@ -107,7 +96,6 @@ export class HistoryManager {
             (item[this.contentProperty] as string).trim() === trimmed;
 
         await this.changeLists(({ history, favorites }) => {
-            // If already in favorites, just update the timestamp
             const favorite = favorites.find(isSameContent);
             if (favorite) {
                 const used = { ...favorite, timestamp: Date.now() };
@@ -120,9 +108,6 @@ export class HistoryManager {
         });
     }
 
-    /**
-     * Add item to favorites with a label
-     */
     async addToFavorites(
         content: string,
         label: string,
@@ -139,35 +124,23 @@ export class HistoryManager {
         });
     }
 
-    /**
-     * Remove item from history by ID
-     */
     async removeFromHistory(id: string): Promise<void> {
         await this.changeLists(({ history }) => ({
             history: history.filter(item => item.id !== id),
         }));
     }
 
-    /**
-     * Remove item from favorites by ID
-     */
     async removeFromFavorites(id: string): Promise<void> {
         await this.changeLists(({ favorites }) => ({
             favorites: favorites.filter(item => item.id !== id),
         }));
     }
 
-    /**
-     * Get a preview of content (truncated)
-     */
     getPreview(content: string, maxLength: number = 60): string {
         const cleaned = content.replace(/\s+/g, ' ').trim();
         return cleaned.length > maxLength ? `${cleaned.substring(0, maxLength)}...` : cleaned;
     }
 
-    /**
-     * Format timestamp as relative time
-     */
     formatRelativeTime(timestamp: number): string {
         const now = Date.now();
         const elapsedMs = now - timestamp;
@@ -183,7 +156,7 @@ export class HistoryManager {
     }
 
     /**
-     * Change the lists as they are stored now, not as this window last saw them:
+     * LADR: Change the lists as they are stored now, not as this window last saw them:
      * another window may have saved since.
      */
     private async changeLists(change: (saved: SavedLists) => Partial<SavedLists>): Promise<void> {
@@ -206,7 +179,7 @@ export class HistoryManager {
 
     private buildEntry(content: string, metadata?: Record<string, unknown>): HistoryEntry {
         return {
-            // Not the time: two windows can save in the same millisecond
+            // LADR: Not the time: two windows can save in the same millisecond
             id: crypto.randomUUID(),
             [this.contentProperty]: content,
             timestamp: Date.now(),

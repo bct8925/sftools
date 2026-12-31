@@ -20,10 +20,6 @@ interface FlowVersion extends SObject {
 
 type StatusType = 'loading' | 'success' | 'error';
 
-/**
- * Flow Version Cleanup Tool.
- * Searches flows and deletes inactive flow versions to reduce metadata size.
- */
 export function FlowCleanup() {
     const { activeConnection } = useConnection();
 
@@ -36,7 +32,6 @@ export function FlowCleanup() {
         message: string;
     } | null>(null);
 
-    // Clear state on connection change
     useEffect(() => {
         setSelectedFlowId(null);
         setSelectedFlowName(null);
@@ -72,7 +67,7 @@ export function FlowCleanup() {
         const isConfirmed = await getPlatform().confirm(
             `Delete ${inactiveVersions.length} inactive flow version(s)?`
         );
-        // The org can change while the question is open
+        // LADR: The org can change while the question is open
         if (!isConfirmed || run.isStopped) return;
 
         setStatus({ type: 'loading', message: 'Deleting versions...' });
@@ -86,7 +81,7 @@ export function FlowCleanup() {
             });
             setStatus({ type: report.type, message: report.summary });
 
-            // Keep the versions that failed on screen, so the user can try them again
+            // LADR: Keep the versions that failed on screen, so the user can try them again
             const failedIds = new Set(result.failures.map(failure => failure.id));
             setVersions(versions.filter(v => v.Status === 'Active' || failedIds.has(v.Id)));
             setShowVersions(failedIds.size > 0);

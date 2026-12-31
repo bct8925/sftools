@@ -1,5 +1,4 @@
-// Chrome extension implementation of the platform layer.
-// Every call reads the `chrome` global at call time so test mocks installed
+// LADR: Every call reads the `chrome` global at call time so test mocks installed
 // after import still apply.
 
 import type { HostMessage, StorageChanges } from './protocol';
@@ -17,7 +16,8 @@ const storage: PlatformStorage = {
     async remove(keys: string | string[]): Promise<void> {
         await chrome.storage.local.remove(keys);
     },
-    // A Web Lock, shared by everything on the extension's origin, runs the changes one at a time
+    // LADR: A Web Lock, shared by everything on the extension's origin, runs the changes one at a
+    // time
     async change(keys, change): Promise<StorageItems> {
         return navigator.locks.request(STORAGE_LOCK, async () => {
             const saved = await storage.get(keys);
@@ -42,8 +42,7 @@ const storage: PlatformStorage = {
 };
 
 /**
- * Trigger a browser download of text content.
- * Runs synchronously so callers that don't await still download immediately.
+ * LADR: Runs synchronously so callers that don't await still download immediately.
  */
 function downloadText(filename: string, content: string, mimeType: string): void {
     const blob = new Blob([content], { type: mimeType });

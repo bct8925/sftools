@@ -76,7 +76,6 @@ export function ConnectionProvider({ children, fixedConnectionId }: ConnectionPr
     const [isLoading, setIsLoading] = useState(true);
     const hadConnections = useRef(false);
 
-    // Refresh connections from storage and choose the active one when this page needs one.
     // auth.ts owns the active connection and takes over saved changes to it by itself.
     const refreshConnections = useCallback(async () => {
         const conns = await loadConnections();
@@ -86,19 +85,18 @@ export function ConnectionProvider({ children, fixedConnectionId }: ConnectionPr
         const wantedId = fixedConnectionId === undefined ? activeId : fixedConnectionId;
         let active = conns.find(c => c.id === wantedId) || null;
 
-        // Only a page that had nothing to pick from gets a connection by itself. After a removal
-        // it stays disconnected, so no work reaches an org the user didn't pick.
+        // LADR: Only a page that had nothing to pick from gets a connection by itself. After a
+        // removal it stays disconnected, so no work reaches an org the user didn't pick.
         if (!active && !hadConnections.current && fixedConnectionId === undefined) {
             active = pickInitialConnection(conns);
         }
-        // Losing it is left to auth.ts, which also reports the removal
+        // LADR: Losing it is left to auth.ts, which also reports the removal
         if (active && active.id !== activeId) {
             setActiveConn(active);
         }
         hadConnections.current = conns.length > 0;
     }, [fixedConnectionId]);
 
-    // Initial load
     useEffect(() => {
         refreshConnections().then(() => {
             setIsLoading(false);
@@ -117,12 +115,12 @@ export function ConnectionProvider({ children, fixedConnectionId }: ConnectionPr
         });
     }, [refreshConnections]);
 
-    // Every switch the user makes comes through here. Disconnecting (null) is not asked about:
-    // it follows a removal, which has its own prompt, or a lost session.
+    // LADR: Every switch the user makes comes through here. Disconnecting (null) is not asked
+    // about: it follows a removal, which has its own prompt, or a lost session.
     const setActiveConnection = useCallback(async (conn: SalesforceConnection | null) => {
         const tools = getToolsWithUnsavedChanges();
         const mustAsk = conn && conn.id !== getActiveConnectionId() && tools.length > 0;
-        // With nothing to ask, switch at once: no request may slip in before it
+        // LADR: With nothing to ask, switch at once: no request may slip in before it
         if (mustAsk && !(await confirmLeavingUnsavedChanges(tools))) return;
 
         setActiveConn(conn);
@@ -151,7 +149,7 @@ export function ConnectionProvider({ children, fixedConnectionId }: ConnectionPr
 
     const removeConnection = useCallback(
         async (id: string) => {
-            // First, so that auth doesn't report this window's own removal
+            // LADR: First, so that auth doesn't report this window's own removal
             if (id === getActiveConnectionId()) {
                 await setActiveConnection(null);
             }
@@ -161,7 +159,6 @@ export function ConnectionProvider({ children, fixedConnectionId }: ConnectionPr
         [refreshConnections, setActiveConnection]
     );
 
-    // Memoize context value to prevent unnecessary re-renders
     const value = useMemo<ConnectionContextType>(
         () => ({
             connections,

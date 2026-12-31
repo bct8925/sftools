@@ -1,6 +1,3 @@
-// Test-only re-exports from auth.ts
-// Production code should import from './auth' directly
-
 export {
     loadAuthTokens,
     consumePendingAuth,

@@ -1,5 +1,3 @@
-// Words for how a bulk delete ended
-
 import type { BulkDeleteResult } from '../types/salesforce';
 
 const MAX_LISTED_FAILURES = 10;
@@ -12,7 +10,6 @@ interface BulkDeleteReport {
 }
 
 /**
- * Describe a bulk delete for the user
  * @param noun What was deleted, in the singular ("debug log")
  * @param nameRow Turns a record ID into a name the user knows
  */

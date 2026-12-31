@@ -34,7 +34,6 @@ interface ProxyConnectResponse {
     error?: string;
 }
 
-// Reducer state and actions for proxy connection
 interface ProxyState {
     status: 'disconnected' | 'connecting' | 'connected';
     httpPort: number | null;
@@ -60,7 +59,7 @@ function proxyReducer(state: ProxyState, action: ProxyAction): ProxyState {
                 error: null,
             };
         case 'DISCONNECTED':
-            // A repeated report must not clear the error of a failed connect
+            // LADR: A repeated report must not clear the error of a failed connect
             if (state.status === 'disconnected') return state;
             return { status: 'disconnected', httpPort: null, version: null, error: null };
         case 'ERROR':
@@ -84,7 +83,7 @@ function hasHostRuntime(): boolean {
 }
 
 /**
- * In VS Code, streaming runs in the extension host itself, so the "proxy"
+ * LADR: In VS Code, streaming runs in the extension host itself, so the "proxy"
  * features (Platform Events) are always available.
  */
 function getInitialState(): ProxyState {
@@ -193,7 +192,6 @@ export function ProxyProvider({ children }: ProxyProviderProps) {
         }
     }, []);
 
-    // Memoize context value to prevent unnecessary re-renders
     const value = useMemo<ProxyContextType>(
         () => ({
             isConnected: state.status === 'connected',

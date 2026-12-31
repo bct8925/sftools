@@ -6,10 +6,6 @@ import { Modal } from '../components/modal/Modal';
 import { getPlatform } from '../platform';
 import styles from './AuthExpirationHandler.module.css';
 
-/**
- * Handles auth expiration events by showing a modal with options to
- * re-authorize, delete the connection, or dismiss.
- */
 export function AuthExpirationHandler() {
     const { connections, removeConnection } = useConnection();
     const [expiredId, setExpiredId] = useState<string | null>(null);
@@ -20,7 +16,8 @@ export function AuthExpirationHandler() {
         onAuthExpired(connectionId => setExpiredId(current => current ?? connectionId));
     }, []);
 
-    // A connection removed meanwhile can't be re-authorized or deleted, so drop its prompt for good
+    // LADR: A connection removed meanwhile can't be re-authorized or deleted, so drop its prompt
+    // for good
     useEffect(() => {
         if (expiredId && !expiredConnection) {
             setExpiredId(null);
@@ -54,7 +51,7 @@ export function AuthExpirationHandler() {
         setExpiredId(null);
     }, []);
 
-    // VS Code connections belong to the sf CLI; sftools can't delete them
+    // LADR: VS Code connections belong to the sf CLI; sftools can't delete them
     const canDelete = getPlatform().capabilities.manageConnections;
 
     return (

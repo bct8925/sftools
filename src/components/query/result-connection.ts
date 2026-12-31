@@ -13,7 +13,7 @@ export function getRequestConnection(label: string): ResultConnection {
 }
 
 /**
- * Whether rows read through this Connection can be written back now. Asks auth rather than
+ * LADR: Whether rows read through this Connection can be written back now. Asks auth rather than
  * React state, which can lag behind where requests are really sent.
  */
 export function isActiveResultConnection(connection: ResultConnection | null): boolean {

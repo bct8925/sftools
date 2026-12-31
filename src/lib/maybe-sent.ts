@@ -1,4 +1,4 @@
-// A request that may have reached Salesforce without us getting its answer. Nothing may send
+// LADR: A request that may have reached Salesforce without us getting its answer. Nothing may send
 // it again automatically, so the user has to check before trying again.
 
 /** The user-facing message for such a request */

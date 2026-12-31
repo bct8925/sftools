@@ -12,25 +12,17 @@ export interface SchemaPageProps {
     instanceUrl: string;
 }
 
-/**
- * Schema Browser page - browse objects and fields in a Salesforce org.
- * Renders inline as a tab within the main app.
- */
 export function SchemaPage({ connectionId, instanceUrl }: SchemaPageProps) {
-    // Objects state
     const [allObjects, setAllObjects] = useState<SObjectDescribe[]>([]);
     const [isLoadingObjects, setIsLoadingObjects] = useState(true);
 
-    // Selected object state
     const [selectedObject, setSelectedObject] = useState<SObjectDescribe | null>(null);
     const [allFields, setAllFields] = useState<FieldDescribe[]>([]);
     const [isLoadingFields, setIsLoadingFields] = useState(false);
 
-    // Formula editor state
     const [editingField, setEditingField] = useState<FieldDescribe | null>(null);
     const [isFormulaEditorOpen, setIsFormulaEditorOpen] = useState(false);
 
-    // Error state
     const [error, setError] = useState<string | null>(null);
 
     const loadObjects = useCallback(async (bypassCache = false) => {
@@ -54,7 +46,6 @@ export function SchemaPage({ connectionId, instanceUrl }: SchemaPageProps) {
         }
     }, []);
 
-    // Load objects on mount, reload on connection change
     useEffect(() => {
         setSelectedObject(null);
         setAllFields([]);

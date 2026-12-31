@@ -28,7 +28,6 @@ export function Toast({ id, message, type, autoClose, onDismiss }: ToastProps) {
         [isDismissing, id, onDismiss]
     );
 
-    // Start auto-close timer when autoClose is true
     useEffect(() => {
         if (!autoClose || isDismissing) return;
         const timer = setTimeout(startDismiss, AUTO_CLOSE_MS);
@@ -106,7 +105,6 @@ function renderIcon(type: StatusType) {
         );
     }
 
-    // loading
     return (
         <svg width="18" height="18" viewBox="0 0 18 18" fill="none" className={styles.spinner}>
             <circle

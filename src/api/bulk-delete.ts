@@ -1,11 +1,9 @@
-// Bulk delete through the Tooling API
-
 import type { BulkDeleteFailure, BulkDeleteResult } from '../types/salesforce';
 import { API_VERSION } from './constants';
 import type { ConnectionRun } from './connection-run';
 import { salesforceRequest } from './salesforce-request';
 
-// The most requests the Tooling API takes in one composite call
+// LADR: The most requests the Tooling API takes in one composite call
 const BATCH_SIZE = 25;
 
 interface CompositeRowResult {
@@ -51,7 +49,7 @@ async function deleteBatch(
 }
 
 /**
- * Delete records through the Tooling API, in batches. Salesforce can refuse some rows and
+ * LADR: Delete records through the Tooling API, in batches. Salesforce can refuse some rows and
  * delete the others, so check `failures`.
  * A request that fails stops the work: its rows and the ones after it are in `failures`, so
  * that the count of the earlier batches isn't lost. Switching org rejects instead.

@@ -1,5 +1,3 @@
-// Bulk Query API v2 - Functions for large data exports
-
 import { countCsvDataRows, stripCsvHeader } from '../lib/csv-parse';
 import { ConnectionRun } from './connection-run';
 import { API_VERSION } from './constants';
@@ -22,9 +20,6 @@ interface ResultPagesResponse {
     done: boolean;
 }
 
-/**
- * Create a Bulk API v2 query job
- */
 export async function createBulkQueryJob(
     soql: string,
     includeDeleted = false,
@@ -48,9 +43,6 @@ export async function createBulkQueryJob(
     return response.json;
 }
 
-/**
- * Get the status of a Bulk API v2 query job
- */
 export async function getBulkQueryJobStatus(
     jobId: string,
     run?: ConnectionRun
@@ -66,8 +58,7 @@ export async function getBulkQueryJobStatus(
 }
 
 /**
- * Collect all result page URLs for a completed Bulk API v2 query job.
- * Sequentially paginates through the /resultPages endpoint, which returns
+ * LADR: Sequentially paginates through the /resultPages endpoint, which returns
  * locators in the JSON response body (works through CORS unlike Sforce-Locator header).
  */
 async function getAllResultPageUrls(jobId: string, run: ConnectionRun): Promise<string[]> {
@@ -95,11 +86,6 @@ async function getAllResultPageUrls(jobId: string, run: ConnectionRun): Promise<
     return urls;
 }
 
-/**
- * Get the CSV results of a completed Bulk API v2 query job.
- * Uses the /resultPages endpoint to discover all result URLs, then fetches
- * all CSV pages in parallel for faster downloads.
- */
 export async function getBulkQueryResults(
     jobId: string,
     onChunkProgress?: (totalRows: number) => void,
@@ -111,7 +97,7 @@ export async function getBulkQueryResults(
         return '';
     }
 
-    // Fetch all CSV pages in parallel, reporting progress as each completes in order.
+    // LADR: Fetch all CSV pages in parallel, reporting progress as each completes in order.
     // Each slot resolves independently; we await them in index order so progress
     // is reported incrementally as the next sequential chunk becomes available.
     const fetchPromises = resultUrls.map(async url => {
@@ -122,7 +108,7 @@ export async function getBulkQueryResults(
         });
         return response.text ?? '';
     });
-    // The loop below reports the first failure; the others must not go unhandled
+    // LADR: The loop below reports the first failure; the others must not go unhandled
     fetchPromises.forEach(page => page.catch(() => {}));
 
     const chunks: string[] = [];
@@ -146,9 +132,6 @@ export async function getBulkQueryResults(
     return chunks.join('');
 }
 
-/**
- * Abort a Bulk API v2 query job
- */
 export async function abortBulkQueryJob(jobId: string, run?: ConnectionRun): Promise<void> {
     await salesforceRequest(`/services/data/v${API_VERSION}/jobs/query/${jobId}`, {
         run,
@@ -157,11 +140,7 @@ export async function abortBulkQueryJob(jobId: string, run?: ConnectionRun): Pro
     });
 }
 
-/**
- * Execute a bulk query export with polling
- * Handles job creation, polling, and result retrieval
- * Switching org stops the export and aborts its Bulk Job
- */
+/** Switching org stops the export and aborts its Bulk Job */
 export async function executeBulkQueryExport(
     soql: string,
     onProgress?: (state: string, recordCount?: number, totalRecords?: number) => void,

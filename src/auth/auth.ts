@@ -1,4 +1,3 @@
-// Frontend Auth Module for sftools
 // Used by content scripts (app.js, etc.) - NOT the service worker
 
 import type { SalesforceConnection, SessionType, TokenType } from '../types/salesforce';
@@ -6,8 +5,6 @@ import { debugInfo } from '../lib/debug';
 import { isExpired } from '../lib/date-utils';
 import { getPlatform, storage } from '../platform';
 import { changeConnection, changeConnections } from './connection-store';
-
-// --- Types ---
 
 export interface StorageKeys {
     ACCESS_TOKEN: string;
@@ -47,7 +44,6 @@ export type ConnectionData = Partial<SalesforceConnection> & {
 type AuthExpiredCallback = (connectionId: string | null, error?: string) => void;
 type ConnectionRemovedCallback = (label: string) => void;
 
-// --- Constants ---
 export const STORAGE_KEYS: StorageKeys = {
     ACCESS_TOKEN: 'accessToken',
     REFRESH_TOKEN: 'refreshToken',
@@ -57,7 +53,6 @@ export const STORAGE_KEYS: StorageKeys = {
 
 export const CALLBACK_URL = 'https://sftools.dev/callback';
 
-// --- Frontend Auth State ---
 // These are used by content scripts to access tokens without async calls
 // Each sftools instance (browser tab/sidepanel) has its own isolated module state
 
@@ -108,17 +103,11 @@ export function isAuthenticated(): boolean {
     return !!(ACCESS_TOKEN && INSTANCE_URL);
 }
 
-/**
- * Register a callback to be called when auth expires
- */
 export function onAuthExpired(callback: AuthExpiredCallback): void {
     authExpiredCallback = callback;
 }
 
-/**
- * Trigger auth expiration callback
- * Called when authExpired message is received or extensionFetch returns authExpired
- */
+/** Called when authExpired message is received or extensionFetch returns authExpired */
 export function triggerAuthExpired(connectionId?: string, error?: string): void {
     const expiredConnectionId = connectionId || getActiveConnectionId();
     if (authExpiredCallback) {
@@ -134,10 +123,7 @@ export function onActiveConnectionRemoved(callback: ConnectionRemovedCallback): 
     connectionRemovedCallback = callback;
 }
 
-/**
- * Load auth tokens from storage into module state (legacy - for backward compatibility)
- * @deprecated Use loadConnections() and setActiveConnection() instead
- */
+/** @deprecated Use loadConnections() and setActiveConnection() instead */
 export async function loadAuthTokens(): Promise<boolean> {
     const data = await storage.get([STORAGE_KEYS.ACCESS_TOKEN, STORAGE_KEYS.INSTANCE_URL]);
     if (data[STORAGE_KEYS.ACCESS_TOKEN] && data[STORAGE_KEYS.INSTANCE_URL]) {
@@ -149,8 +135,6 @@ export async function loadAuthTokens(): Promise<boolean> {
     debugInfo('No auth tokens found');
     return false;
 }
-
-// --- Multi-Connection Storage Functions ---
 
 /**
  * The active connection for this sftools instance. This module is its only owner:
@@ -171,9 +155,6 @@ export function subscribeToActiveConnection(listener: () => void): () => void {
     };
 }
 
-/**
- * Get the active connection ID for this sftools instance
- */
 export function getActiveConnectionId(): string | null {
     return ACTIVE_CONNECTION?.id ?? null;
 }
@@ -190,10 +171,6 @@ export function getConnectionSwitchSignal(): AbortSignal {
     return CONNECTION_SWITCH.signal;
 }
 
-/**
- * Set the active connection for this sftools instance
- * Updates module-level ACCESS_TOKEN and INSTANCE_URL
- */
 export function setActiveConnection(connection: SalesforceConnection | null): void {
     const isSwitch = (connection?.id ?? null) !== getActiveConnectionId();
     ACTIVE_CONNECTION = connection;
@@ -201,7 +178,7 @@ export function setActiveConnection(connection: SalesforceConnection | null): vo
     TOKEN_TYPE = connection?.tokenType ?? 'Bearer';
     INSTANCE_URL = connection?.instanceUrl ?? '';
 
-    // Last, so that whoever listens already sees the new Connection
+    // LADR: Last, so that whoever listens already sees the new Connection
     if (isSwitch) {
         const left = CONNECTION_SWITCH;
         CONNECTION_SWITCH = new AbortController();
@@ -212,19 +189,12 @@ export function setActiveConnection(connection: SalesforceConnection | null): vo
     }
 }
 
-/**
- * Load all saved connections from storage
- */
 export async function loadConnections(): Promise<SalesforceConnection[]> {
     const data = await storage.get(['connections']);
     return (data.connections as SalesforceConnection[]) || [];
 }
 
-/**
- * Add a new connection to storage
- */
 export async function addConnection(connectionData: ConnectionData): Promise<SalesforceConnection> {
-    // Use provided label, or username if available, otherwise fall back to hostname
     let defaultLabel = new URL(connectionData.instanceUrl).hostname;
     if (connectionData.username) {
         defaultLabel = connectionData.username;
@@ -247,9 +217,6 @@ export async function addConnection(connectionData: ConnectionData): Promise<Sal
     return newConnection;
 }
 
-/**
- * Update an existing connection
- */
 export async function updateConnection(
     connectionId: string,
     updates: Partial<SalesforceConnection>
@@ -261,20 +228,12 @@ export async function updateConnection(
     }));
 }
 
-/**
- * Remove a connection from storage
- * Also cleans up the connection's describe cache
- */
 export async function removeConnection(connectionId: string): Promise<void> {
     await changeConnections(saved => (saved ?? []).filter(c => c.id !== connectionId));
 
-    // Clean up the connection's describe cache
     await storage.remove(`describeCache_${connectionId}`);
 }
 
-/**
- * Find a connection by its instance URL
- */
 export async function findConnectionByInstance(
     instanceUrl: string
 ): Promise<SalesforceConnection | undefined> {
@@ -296,12 +255,9 @@ function buildFromSingleConnection(data: Record<string, unknown>): SalesforceCon
     };
 }
 
-/**
- * Migrate from single-connection storage to multi-connection format
- * Should be called once on app initialization
- */
+/** Should be called once on app initialization */
 export async function migrateFromSingleConnection(): Promise<boolean> {
-    // Connections in VS Code come from the sf CLI; there is nothing to migrate
+    // LADR: Connections in VS Code come from the sf CLI; there is nothing to migrate
     if (!getPlatform().capabilities.manageConnections) return false;
 
     const data = await storage.get([
@@ -323,7 +279,6 @@ export async function migrateFromSingleConnection(): Promise<boolean> {
     });
     if (!migrated) return false;
 
-    // Clean up old keys
     await storage.remove([
         STORAGE_KEYS.ACCESS_TOKEN,
         STORAGE_KEYS.REFRESH_TOKEN,
@@ -335,8 +290,6 @@ export async function migrateFromSingleConnection(): Promise<boolean> {
     return true;
 }
 
-// --- Pending Auth State (with CSRF protection) ---
-
 /**
  * Generate a cryptographically random state parameter for OAuth CSRF protection
  */
@@ -344,20 +297,13 @@ export function generateOAuthState(): string {
     return crypto.randomUUID();
 }
 
-/**
- * Store pending authorization parameters before OAuth redirect
- */
 export async function setPendingAuth(params: Omit<PendingAuth, 'createdAt'>): Promise<void> {
-    // Add timestamp for expiration checking
     await storage.set({
         pendingAuth: { ...params, createdAt: Date.now() },
     });
 }
 
-/**
- * Get and clear pending authorization parameters
- * Checks expiration (5 minute timeout) to prevent stale state attacks
- */
+/** LADR: Checks expiration (5 minute timeout) to prevent stale state attacks */
 export async function consumePendingAuth(): Promise<PendingAuth | null> {
     const { pendingAuth } = (await storage.get(['pendingAuth'])) as {
         pendingAuth?: PendingAuth;
@@ -366,7 +312,6 @@ export async function consumePendingAuth(): Promise<PendingAuth | null> {
 
     if (!pendingAuth) return null;
 
-    // Expire after 5 minutes
     if (pendingAuth.createdAt && isExpired(pendingAuth.createdAt, 5)) {
         debugInfo('OAuth pending auth expired');
         return null;
@@ -375,9 +320,6 @@ export async function consumePendingAuth(): Promise<PendingAuth | null> {
     return pendingAuth;
 }
 
-/**
- * Validate OAuth state parameter matches the pending auth state
- */
 export async function validateOAuthState(receivedState: string): Promise<OAuthValidationResult> {
     const { pendingAuth } = (await storage.get(['pendingAuth'])) as {
         pendingAuth?: PendingAuth;
@@ -387,7 +329,6 @@ export async function validateOAuthState(receivedState: string): Promise<OAuthVa
         return { valid: false, pendingAuth: null };
     }
 
-    // Check expiration
     if (pendingAuth.createdAt && isExpired(pendingAuth.createdAt, 5)) {
         await storage.remove(['pendingAuth']);
         return { valid: false, pendingAuth: null };
@@ -397,20 +338,13 @@ export async function validateOAuthState(receivedState: string): Promise<OAuthVa
         return { valid: false, pendingAuth: null };
     }
 
-    // State is valid - clear it and return pending auth
     await storage.remove(['pendingAuth']);
     return { valid: true, pendingAuth };
 }
 
-// --- OAuth Credentials ---
-
-// Re-export OAuth credentials helper (shared with service worker)
 export { getOAuthCredentials } from './oauth-credentials';
 
-/**
- * Load custom connected app config from storage
- * @deprecated Use per-connection clientId instead
- */
+/** @deprecated Use per-connection clientId instead */
 export async function loadCustomConnectedApp(): Promise<CustomConnectedApp | null> {
     const { customConnectedApp } = (await storage.get(['customConnectedApp'])) as {
         customConnectedApp?: CustomConnectedApp;
@@ -418,39 +352,28 @@ export async function loadCustomConnectedApp(): Promise<CustomConnectedApp | nul
     return customConnectedApp || null;
 }
 
-/**
- * Save custom connected app config to storage
- * @deprecated Use per-connection clientId instead
- */
+/** @deprecated Use per-connection clientId instead */
 export async function saveCustomConnectedApp(config: CustomConnectedApp): Promise<void> {
     await storage.set({ customConnectedApp: config });
 }
 
-/**
- * Clear custom connected app config (revert to default)
- * @deprecated Use per-connection clientId instead
- */
+/** @deprecated Use per-connection clientId instead */
 export async function clearCustomConnectedApp(): Promise<void> {
     await storage.remove(['customConnectedApp']);
 }
 
-/**
- * Migrate from global customConnectedApp to per-connection clientId
- * Should be called once during app initialization (after migrateFromSingleConnection)
- */
+/** Should be called once during app initialization (after migrateFromSingleConnection) */
 export async function migrateCustomConnectedApp(): Promise<boolean> {
     if (!getPlatform().capabilities.manageConnections) return false;
 
     const data = await storage.get(['customConnectedApp', 'customAppMigrated']);
 
-    // Already migrated or no custom app to migrate
     const customApp = data.customConnectedApp as CustomConnectedApp | undefined;
     if (data.customAppMigrated || !customApp?.enabled) {
         return false;
     }
 
     const customClientId = customApp.clientId;
-    // Apply custom clientId to all existing connections that don't have one
     const applied =
         !!customClientId &&
         (await changeConnections(saved =>
@@ -464,13 +387,11 @@ export async function migrateCustomConnectedApp(): Promise<boolean> {
         debugInfo('Migrated global customConnectedApp to per-connection clientIds');
     }
 
-    // Remove deprecated customConnectedApp
     await storage.remove(['customConnectedApp']);
 
     return true;
 }
 
-// Listen for auth expiration broadcasts from the host (background / extension host)
 getPlatform().onMessage(message => {
     if (message.type === 'authExpired') {
         triggerAuthExpired();
@@ -479,7 +400,6 @@ getPlatform().onMessage(message => {
 
 // Listen for storage changes (e.g., token refresh from the host)
 getPlatform().storage.onChanged(changes => {
-    // Handle multi-connection format
     if (changes.connections && ACTIVE_CONNECTION) {
         const updatedConnections = (changes.connections.newValue ?? []) as SalesforceConnection[];
         const { id, label } = ACTIVE_CONNECTION;
@@ -491,7 +411,7 @@ getPlatform().storage.onChanged(changes => {
         }
     }
 
-    // Legacy single-connection format (for backward compatibility during migration)
+    // LADR: Legacy single-connection format (for backward compatibility during migration)
     if (changes[STORAGE_KEYS.ACCESS_TOKEN]?.newValue) {
         ACCESS_TOKEN = changes[STORAGE_KEYS.ACCESS_TOKEN].newValue as string;
         debugInfo('Access token updated from storage (legacy)');

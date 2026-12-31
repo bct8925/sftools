@@ -16,9 +16,6 @@ type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 
 const RESPONSE_PLACEHOLDER = '// Response will appear here';
 
-/**
- * REST API Explorer Tab - Send HTTP requests to Salesforce REST API
- */
 export function RestApiTab() {
     const { isAuthenticated } = useConnection();
     const toast = useToast();
@@ -38,7 +35,6 @@ export function RestApiTab() {
 
     const showBodyInput = shouldShowBody(method);
 
-    // Restore most recently used request from history on mount
     useEffect(() => {
         getMostRecentContent(REST_API_HISTORY).then(lastRequest => {
             if (!lastRequest) return;
@@ -78,7 +74,6 @@ export function RestApiTab() {
             return;
         }
 
-        // Validate JSON for POST/PATCH/PUT
         let body: string | null = null;
         if (showBodyInput) {
             const bodyValue = requestEditorRef.current?.getValue() ?? '';
@@ -94,7 +89,7 @@ export function RestApiTab() {
 
         const id = toast.show('Loading...', 'loading');
         latestRequestRef.current = id;
-        // An older request must not write over the response of a newer one
+        // LADR: An older request must not write over the response of a newer one
         const isLatest = () => latestRequestRef.current === id;
         const showResponse = (text: string) => {
             if (isLatest()) responseEditorRef.current?.setValue(text);
@@ -120,7 +115,6 @@ export function RestApiTab() {
                 showResponse(response.statusText || 'No response');
             }
 
-            // Save to history after successful request
             const request = JSON.stringify({ method, url: urlValue, ...(body && { body }) });
             await historyRef.current?.saveToHistory(request);
         } catch (error) {
@@ -140,7 +134,6 @@ export function RestApiTab() {
 
     return (
         <div className={styles.restApiTab} data-testid="rest-api-tab">
-            {/* Request Card */}
             <div className="card">
                 <div className="card-header">
                     <div className={`card-header-icon ${styles.headerIconRest}`}>R</div>
@@ -205,7 +198,6 @@ export function RestApiTab() {
                 </div>
             </div>
 
-            {/* Response Card */}
             <div
                 className={`card ${styles.responseCard} ${isResponseCollapsed ? styles.responseCardCollapsed : ''}`}
             >

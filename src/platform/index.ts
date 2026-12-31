@@ -1,5 +1,3 @@
-// Platform entry point: picks the Chrome or VS Code implementation at runtime.
-
 import { chromePlatform } from './chrome';
 import { createVsCodePlatform } from './vscode';
 import { installWebviewBehaviors } from './vscode-dom';
@@ -19,7 +17,6 @@ export type { HostMessage, StorageChange, StorageChanges, SubscribeResponse } fr
 let vscodePlatform: Platform | null = null;
 
 /**
- * Get the platform for the current page.
  * Inside a VS Code webview (acquireVsCodeApi exists) this is the VS Code platform,
  * otherwise the Chrome extension platform.
  */
@@ -38,12 +35,10 @@ export function getPlatform(): Platform {
     return chromePlatform;
 }
 
-/** True when running inside the VS Code extension. */
 export function isVsCode(): boolean {
     return getPlatform().kind === 'vscode';
 }
 
-/** Shorthand for getPlatform().storage */
 export const storage = {
     get: (keys?: string | string[] | null) => getPlatform().storage.get(keys),
     set: (items: Record<string, unknown>) => getPlatform().storage.set(items),
@@ -54,7 +49,6 @@ export const storage = {
         getPlatform().storage.onChanged(listener),
 };
 
-/** Test-only: forget the cached VS Code platform. */
 export function resetPlatformForTests(): void {
     vscodePlatform = null;
 }

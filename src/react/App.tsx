@@ -12,7 +12,6 @@ import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import styles from './App.module.css';
 import { getPlatform } from '../platform';
 
-// Lazy load tab components
 const QueryTab = lazy(() =>
     import('../components/query/QueryTab').then(m => ({ default: m.QueryTab }))
 );
@@ -41,7 +40,6 @@ const SettingsTab = lazy(() =>
     import('../components/settings/SettingsTab').then(m => ({ default: m.SettingsTab }))
 );
 
-// Tab component registry
 const TAB_COMPONENTS: Record<TabId, ComponentType> = {
     query: QueryTab,
     apex: ApexTab,
@@ -66,7 +64,7 @@ const TAB_IDS: TabId[] = [
     'settings',
 ];
 
-// Prefetch chunk on hover — dynamic imports are cached by the bundler
+// LADR: Prefetch chunk on hover — dynamic imports are cached by the bundler
 const TAB_PRELOADS: Record<TabId, () => void> = {
     query: () => void import('../components/query/QueryTab'),
     apex: () => void import('../components/apex/ApexTab'),
@@ -89,10 +87,6 @@ function getInitialViewState(): ViewState {
     return { view: 'home' };
 }
 
-/**
- * Main App component with home screen tile navigation.
- * Home view shows tile grid, feature view shows the selected tab content.
- */
 function AppContent() {
     const [viewState, setViewState] = useState<ViewState>(getInitialViewState);
     const [visitedTabs, setVisitedTabs] = useState<Set<TabId>>(() => {
@@ -128,12 +122,10 @@ function AppContent() {
             className={`${styles.appContainer} ${isHome ? styles.appContainerHome : ''}`}
             data-testid="app-root"
         >
-            {/* Modal handlers */}
             <AuthExpirationHandler />
             <ConnectionRemovedHandler />
             <CorsErrorHandler />
 
-            {/* Navigation Header */}
             <nav className={styles.tabNav}>
                 <button
                     className={styles.waffleBtn}
@@ -153,7 +145,6 @@ function AppContent() {
                 <ConnectionSelector />
             </nav>
 
-            {/* Home Screen */}
             {isHome && (
                 <HomeScreen
                     onFeatureSelect={navigateToFeature}
@@ -185,9 +176,6 @@ function AppContent() {
     );
 }
 
-/**
- * App component with all providers wrapped.
- */
 export function App() {
     return (
         <AppProviders>

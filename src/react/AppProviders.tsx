@@ -11,8 +11,7 @@ interface AppProvidersProps {
 }
 
 /**
- * Wrapper component that provides all app-level contexts.
- * Order matters: ConnectionProvider is outermost as other contexts may depend on it.
+ * LADR: Order matters: ConnectionProvider is outermost as other contexts may depend on it.
  */
 export function AppProviders({ children, fixedConnectionId }: AppProvidersProps) {
     return (

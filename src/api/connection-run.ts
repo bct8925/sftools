@@ -24,7 +24,7 @@ export class ConnectionSwitchedError extends Error {
 }
 
 /**
- * A read stopped by a switch must leave no trace under the new org: no error, and no change
+ * LADR: A read stopped by a switch must leave no trace under the new org: no error, and no change
  * to what the screen shows. Callers check this first when they catch an API error.
  */
 export function isStoppedRead(error: unknown): boolean {
@@ -37,7 +37,7 @@ interface Credentials {
 }
 
 /**
- * One piece of work on one Connection. Create it when the work starts, pass it to every
+ * LADR: One piece of work on one Connection. Create it when the work starts, pass it to every
  * step, and use its connectionId for anything stored about the org.
  * Switching org stops the run for good, even if the user switches back.
  * A token refresh is not a switch: each request uses the Connection's current token.
@@ -63,7 +63,7 @@ export class ConnectionRun {
         return !this.isCleanup && this.hasSwitched;
     }
 
-    /** Throw if the run is stopped, so that nothing is done or reported for the new org */
+    /** LADR: Throw if the run is stopped, so that nothing is done or reported for the new org */
     assertActive(): void {
         if (!this.isStopped) return;
 
@@ -79,7 +79,7 @@ export class ConnectionRun {
     }
 
     /**
-     * The same Connection, for undoing what a stopped run started (aborting a Bulk Job).
+     * LADR: The same Connection, for undoing what a stopped run started (aborting a Bulk Job).
      * Its requests are still sent after a switch.
      */
     forCleanup(): ConnectionRun {
@@ -89,16 +89,16 @@ export class ConnectionRun {
     }
 
     /**
-     * Send a request to this run's org, unless the run is stopped.
+     * LADR: Send a request to this run's org, unless the run is stopped.
      * Call assertActive() before using the answer: the user may have switched meanwhile.
      */
     async send(endpoint: string, options: FetchOptions): Promise<FetchResponse> {
-        // Before the check: a change the switch blocked must still be reported
+        // LADR: Before the check: a change the switch blocked must still be reported
         if (options.method && options.method !== 'GET') {
             this.isChanging = true;
         }
         this.assertActive();
-        // Read live credentials without awaiting, so no switch can slip in before the send
+        // LADR: Read live credentials without awaiting, so no switch can slip in before the send
         const { instanceUrl, authorization } = this.hasSwitched
             ? await this.loadSavedCredentials()
             : { instanceUrl: getInstanceUrl(), authorization: getAuthorizationHeader() };
@@ -119,7 +119,7 @@ export class ConnectionRun {
         return this.signal.aborted;
     }
 
-    /** This run's Connection is no longer the active one, so read its token from storage */
+    /** LADR: This run's Connection is no longer the active one, so read its token from storage */
     private async loadSavedCredentials(): Promise<Credentials> {
         const connections = await loadConnections();
         const connection = connections.find(c => c.id === this.connectionId);

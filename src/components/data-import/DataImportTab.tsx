@@ -1,4 +1,3 @@
-// Data Import Tab — CSV import via Salesforce Bulk API v2
 import { useEffect, useRef, useCallback, useState, useMemo } from 'react';
 import { useConnection } from '../../contexts/ConnectionContext';
 import { useToast } from '../../contexts/ToastContext';
@@ -44,10 +43,10 @@ export function DataImportTab() {
         reset,
     } = useImportState();
 
-    // Raw CSV text lives here — NOT in reducer state (avoids copying large strings through reconciliation)
+    // LADR: Raw CSV text lives here — NOT in reducer state (avoids copying large strings through
+    // reconciliation)
     const rawCsvRef = useRef<string | null>(null);
 
-    // Cancels the running Data Import
     const runControllerRef = useRef<AbortController | null>(null);
 
     // Skip the re-mapping useEffect after handleCsvLoaded already computed mappings
@@ -64,7 +63,6 @@ export function DataImportTab() {
     const [fields, setFields] = useState<FieldDescribe[]>([]);
     const [objectsLoading, setObjectsLoading] = useState(false);
 
-    // Reset on connection change
     const connectionId = activeConnection?.id;
     useEffect(() => {
         reset();
@@ -72,7 +70,6 @@ export function DataImportTab() {
         setFields([]);
     }, [connectionId, reset]);
 
-    // Load global describe on mount / connection change
     useEffect(() => {
         if (!connectionId) {
             setObjects([]);
@@ -87,12 +84,11 @@ export function DataImportTab() {
                 if (!isStoppedRead(error)) setObjects([]);
             })
             .finally(() => {
-                // After a switch, the new Connection's load owns the loading state
+                // LADR: After a switch, the new Connection's load owns the loading state
                 if (!run.isStopped) setObjectsLoading(false);
             });
     }, [connectionId]);
 
-    // Load object fields when object changes (stale-request guard)
     useEffect(() => {
         if (!state.objectName) {
             setFields([]);
@@ -112,11 +108,10 @@ export function DataImportTab() {
             });
     }, [state.objectName]);
 
-    // Re-compute mappings when fields change and CSV is loaded
     useEffect(() => {
         if (!state.csv || fields.length === 0) return;
 
-        // handleCsvLoaded already computed mappings — skip one cycle
+        // LADR: handleCsvLoaded already computed mappings — skip one cycle
         if (skipRemapRef.current) {
             skipRemapRef.current = false;
             return;
@@ -136,7 +131,6 @@ export function DataImportTab() {
         [fields, state.operation, state.externalIdField]
     );
 
-    // isReadyToExecute derived inline — never stored in state
     const isReadyToExecute = useMemo(
         () =>
             state.objectName !== null &&
@@ -210,7 +204,7 @@ export function DataImportTab() {
         } catch (err) {
             const message = (err as Error).message;
             toast.update(toastId, message, 'error');
-            // After an org switch, a newer Data Import may already own the page's state
+            // LADR: After an org switch, a newer Data Import may already own the page's state
             if (runControllerRef.current === controller) {
                 setError(message);
             } else {

@@ -1,4 +1,3 @@
-// Proxy Route Module for sftools Chrome Extension
 // The one place that decides whether a request the proxy failed to send may go directly
 
 import { MaybeSentError } from '../lib/maybe-sent';
@@ -16,7 +15,7 @@ const PROXY_UNREACHABLE_RETRY_MS = 30000;
 const proxyRetryTimes = new Map<string, number>();
 
 /**
- * Send a request through the proxy, or return null when it is safe to send it directly:
+ * LADR: Send a request through the proxy, or return null when it is safe to send it directly:
  * the proxy never got it, or never connected to Salesforce (`notSent`). Any other failure
  * may have reached Salesforce, so it is thrown or answered as it is and never sent again.
  * @param timeoutMs - how long to wait for the answer (30 s when omitted)

@@ -21,7 +21,6 @@ const watchingHint = (isStreamingSupported: boolean): string =>
         ? '// Watching for new debug logs...\n// Click Refresh to fetch logs or wait for auto-refresh (if proxy connected)'
         : `// Watching for new debug logs...\n// Checks every ${STREAMING_FALLBACK_POLL_MS / 1000}s (streaming is unavailable for DPoP sessions), or click Refresh`;
 
-// Format date for display
 const formatTime = (isoString: string): string => {
     const date = new Date(isoString);
     return date.toLocaleTimeString(undefined, {
@@ -31,7 +30,6 @@ const formatTime = (isoString: string): string => {
     });
 };
 
-// Format bytes for display
 const formatBytes = (bytes: number): string => {
     if (bytes === 0) return '0 B';
     const k = 1024;
@@ -40,17 +38,13 @@ const formatBytes = (bytes: number): string => {
     return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
 };
 
-/**
- * Debug Logs Tab - Live log viewer with Monaco editor and log table
- */
 export function DebugLogsTab() {
     const { activeConnection, isAuthenticated } = useConnection();
     const { isConnected: isProxyConnected } = useProxy();
-    // DPoP connections can't use CometD, so auto-refresh polls over REST instead
+    // LADR: DPoP connections can't use CometD, so auto-refresh polls over REST instead
     const isStreamingSupported = supportsStreaming(activeConnection);
 
-    // Viewer state
-    // Tied to the Connection, so a switch ends watching in the same render
+    // LADR: Tied to the Connection, so a switch ends watching in the same render
     const [watch, setWatch] = useState<{ since: string; connectionId?: string } | null>(null);
     const watchingSince = watch && watch.connectionId === activeConnection?.id ? watch.since : null;
     const [dropReason, setDropReason] = useState<string | null>(null);
@@ -60,22 +54,18 @@ export function DebugLogsTab() {
     const [isLoading, setIsLoading] = useState(false);
     const [openedLogIds, setOpenedLogIds] = useState<Set<string>>(new Set());
 
-    // Settings modal state
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
     const toast = useToast();
 
-    // Editor ref
     const editorRef = useRef<CodeEditorRef>(null);
     const filterTimeoutRef = useRef<number | null>(null);
 
-    // Track watching state in ref for message handler
     const watchingRef = useRef<string | null>(null);
     useEffect(() => {
         watchingRef.current = watchingSince;
     }, [watchingSince]);
 
-    // Clear state on connection change
     useEffect(() => {
         setWatch(null);
         setDropReason(null);
@@ -85,7 +75,6 @@ export function DebugLogsTab() {
         setOpenedLogIds(new Set());
     }, [activeConnection?.id]);
 
-    // Apply filter to log content with debouncing
     const applyFilter = useCallback(() => {
         if (!editorRef.current || !selectedLogBody) return;
 
@@ -103,7 +92,6 @@ export function DebugLogsTab() {
         editorRef.current.setValue(result);
     }, [selectedLogBody, filterText]);
 
-    // Debounce filter application
     useEffect(() => {
         if (filterTimeoutRef.current !== null) {
             clearTimeout(filterTimeoutRef.current);
@@ -120,7 +108,6 @@ export function DebugLogsTab() {
         };
     }, [applyFilter]);
 
-    // Handle Watch button
     const handleWatch = useCallback(() => {
         setWatch({ since: getNowISO(), connectionId: activeConnection?.id });
         setDropReason(null);
@@ -129,13 +116,11 @@ export function DebugLogsTab() {
         editorRef.current?.setValue(watchingHint(isStreamingSupported));
     }, [activeConnection?.id, isStreamingSupported]);
 
-    // Handle Stop button
     const handleStop = useCallback(() => {
         setWatch(null);
         setDropReason(null);
     }, []);
 
-    // Handle Refresh button
     const handleRefresh = useCallback(async () => {
         if (!watchingSince || !isAuthenticated) return;
 
@@ -157,7 +142,6 @@ export function DebugLogsTab() {
         }
     }, [watchingSince, isAuthenticated, toast]);
 
-    // Handle Clear button - empties the results table and viewer
     const handleClear = useCallback(() => {
         setLogs([]);
         setSelectedLogBody('');
@@ -169,7 +153,6 @@ export function DebugLogsTab() {
         );
     }, [watchingSince, isStreamingSupported]);
 
-    // Handle Open Log button
     const handleOpenLog = useCallback(
         async (logId: string) => {
             setIsLoading(true);
@@ -206,7 +189,7 @@ export function DebugLogsTab() {
             handleRefresh();
         },
         onEvent: () => handleRefresh(),
-        // Keep watching: Refresh works without a stream, and the notice says it isn't live
+        // LADR: Keep watching: Refresh works without a stream, and the notice says it isn't live
         onDrop: reason => {
             setDropReason(reason);
             toast.show('Stream error', 'error');
@@ -222,7 +205,7 @@ export function DebugLogsTab() {
         return close;
     }, [watchingSince, isProxyConnected, isAuthenticated, isStreamingSupported, open, close]);
 
-    // REST polling for auto-refresh when CometD isn't available (DPoP connections)
+    // LADR: REST polling for auto-refresh when CometD isn't available (DPoP connections)
     useEffect(() => {
         if (!watchingSince || !isAuthenticated || isStreamingSupported) {
             return;
@@ -235,7 +218,7 @@ export function DebugLogsTab() {
             try {
                 setLogs(await getDebugLogsSince(watchingRef.current));
             } catch {
-                // Quiet: the next poll or a manual Refresh will surface persistent errors
+                // LADR: Quiet: the next poll or a manual Refresh will surface persistent errors
             } finally {
                 inFlight = false;
             }
@@ -247,7 +230,6 @@ export function DebugLogsTab() {
 
     return (
         <div className={styles.debugLogsTab} data-testid="debug-logs-tab">
-            {/* Log Viewer Card */}
             <div className="card">
                 <div className={`card-header ${styles.header}`}>
                     <div className={styles.headerRow}>
@@ -302,9 +284,7 @@ export function DebugLogsTab() {
                             Live updates stopped: {dropReason}. Refresh still gets new logs.
                         </p>
                     )}
-                    {/* Viewer Layout */}
                     <div className={styles.viewer}>
-                        {/* Monaco Editor (2/3) */}
                         <div className={styles.viewerEditor}>
                             <CodeEditor
                                 ref={editorRef}
@@ -316,7 +296,6 @@ export function DebugLogsTab() {
                             />
                         </div>
 
-                        {/* Log Table (1/3) */}
                         <div className={styles.viewerTable}>
                             {logs.length === 0 ? (
                                 <div className={styles.emptyState}>
@@ -387,7 +366,6 @@ export function DebugLogsTab() {
                 </div>
             </div>
 
-            {/* Settings Modal */}
             <Modal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)}>
                 <DebugLogsSettingsModal onClose={() => setIsSettingsOpen(false)} />
             </Modal>

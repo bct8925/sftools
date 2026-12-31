@@ -1,4 +1,3 @@
-// VS Code webview implementation of the platform layer.
 // Talks to the extension host (vscode/src) over postMessage using ./protocol.
 
 import {
@@ -33,7 +32,7 @@ declare global {
     }
 }
 
-/** A retry means another panel saved in between, so running out means something is broken */
+/** LADR: A retry means another panel saved in between, so running out means something is broken */
 const MAX_CHANGE_ATTEMPTS = 50;
 
 interface PendingRequest {
@@ -42,7 +41,6 @@ interface PendingRequest {
 }
 
 /**
- * Create the VS Code platform.
  * @param api - the object returned by acquireVsCodeApi() (can only be acquired once)
  * @param target - where host messages arrive (window in a webview)
  * @param bootstrap - launch data injected by the host
@@ -117,8 +115,8 @@ export function createVsCodePlatform(
                     keys: Array.isArray(keys) ? keys : [keys],
                 });
             },
-            // Webviews can have different origins, which don't share Web Locks. So the host saves
-            // only when nothing changed since the read, and a refused save starts over.
+            // LADR: Webviews can have different origins, which don't share Web Locks. So the host
+            // saves only when nothing changed since the read, and a refused save starts over.
             async change(keys, change): Promise<StorageItems> {
                 for (let attempt = 0; attempt < MAX_CHANGE_ATTEMPTS; attempt++) {
                     const expected = await getItems(keys);

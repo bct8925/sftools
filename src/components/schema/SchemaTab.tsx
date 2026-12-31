@@ -1,9 +1,6 @@
 import { useConnection } from '../../contexts/ConnectionContext';
 import { SchemaPage } from './SchemaPage';
 
-/**
- * Schema tab wrapper - reads connection from context and passes to SchemaPage.
- */
 export function SchemaTab() {
     const { activeConnection, isAuthenticated } = useConnection();
 

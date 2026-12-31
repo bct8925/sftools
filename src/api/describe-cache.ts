@@ -20,7 +20,7 @@ interface StoredDescribes {
 
 /** One thing to describe: an object, or the org's list of objects */
 interface DescribeTarget<T extends Describe> {
-    /** The same for every spelling of an object's name, since Salesforce ignores its case */
+    /** LADR: The same for every spelling of an object's name, since Salesforce ignores its case */
     key: string;
     path: string;
     find(stored: StoredDescribes): T | undefined;
@@ -36,7 +36,7 @@ interface DescribeRequest {
 const OBJECT_LIST: DescribeTarget<DescribeGlobalResult> = {
     key: '',
     path: SOBJECTS_PATH,
-    // Older versions cached Salesforce's error list for a 404, so check the shape
+    // LADR: Older versions cached Salesforce's error list for a 404, so check the shape
     find: ({ global }) => (Array.isArray(global?.sobjects) ? global : undefined),
     replace: (stored, describe) => {
         stored.global = describe ?? null;
@@ -67,7 +67,7 @@ function buildObjectTarget(objectType: string): DescribeTarget<ObjectDescribeRes
 }
 
 /**
- * The describes of one Connection. Storage holds all of them under one key and is shared by
+ * LADR: The describes of one Connection. Storage holds all of them under one key and is shared by
  * every window. Memory holds the ones this window read, so that Query suggestions don't read
  * the whole key on each keystroke, and is dropped whenever that key changes.
  */
@@ -93,12 +93,13 @@ class ConnectionDescribes {
         run: ConnectionRun
     ): Promise<T> {
         const cached = bypassCache ? undefined : await this.read(target);
-        // The request below goes to the active Connection, so that must still be this one
+        // LADR: The request below goes to the active Connection, so that must still be this one
         run.assertActive();
         if (cached) return cached;
 
         const running = this.requests.get(target.key);
-        // A refresh needs an answer newer than the running request, and a stopped one has none
+        // LADR: A refresh needs an answer newer than the running request, and a stopped one has
+        // none
         const canJoin = running && !bypassCache && !running.run.isStopped;
         const request = canJoin ? running : this.startRequest(target);
         try {
@@ -124,7 +125,7 @@ class ConnectionDescribes {
         const inMemory = this.memory.get(target.key);
         if (inMemory) return inMemory as T;
 
-        // If the cache changes while storage is read, this map is no longer the one in use
+        // LADR: If the cache changes while storage is read, this map is no longer the one in use
         const { memory } = this;
         const describe = target.find(await this.readStored());
         if (describe) {
@@ -134,7 +135,7 @@ class ConnectionDescribes {
     }
 
     private startRequest<T extends Describe>(target: DescribeTarget<T>): DescribeRequest {
-        // A run of its own, because several callers can wait for one request
+        // LADR: A run of its own, because several callers can wait for one request
         const run = new ConnectionRun();
         const request = { run, describe: this.load(target, run) };
         this.requests.set(target.key, request);
@@ -177,8 +178,8 @@ class ConnectionDescribes {
     }
 
     /**
-     * Windows in Chrome share this lock. VS Code panels may not. Two of them saving at once can
-     * then lose an entry, which costs one more request later.
+     * LADR: Windows in Chrome share this lock. VS Code panels may not. Two of them saving at once
+     * can then lose an entry, which costs one more request later.
      */
     private async lock(change: () => Promise<void>): Promise<void> {
         await navigator.locks.request(`sftools:${this.storageKey}`, change);
@@ -221,10 +222,7 @@ function getDescribe<T extends Describe>(
         : requestDescribe(target, run);
 }
 
-/**
- * Get global describe metadata (all objects)
- * @param bypassCache Ask Salesforce, and update the cache for every tool
- */
+/** @param bypassCache Ask Salesforce, and update the cache for every tool */
 export async function getGlobalDescribe(
     bypassCache = false,
     run = new ConnectionRun()
@@ -233,7 +231,6 @@ export async function getGlobalDescribe(
 }
 
 /**
- * Get object describe metadata (field definitions, etc.)
  * Cheap to call often: repeat calls are answered from memory.
  * @param bypassCache Ask Salesforce, and update the cache for every tool
  */
@@ -246,7 +243,7 @@ export async function getObjectDescribe(
 }
 
 /**
- * Call this after sftools changes an object's fields, so the old describe isn't used again.
+ * LADR: Call this after sftools changes an object's fields, so the old describe isn't used again.
  * It never rejects: a cache problem must not make the change itself look failed.
  */
 export async function forgetObjectDescribe(
@@ -262,9 +259,6 @@ export async function forgetObjectDescribe(
     }
 }
 
-/**
- * Clear describe cache for the current connection
- */
 export async function clearDescribeCache(): Promise<void> {
     const connectionId = getActiveConnectionId();
     if (!connectionId) return;
@@ -272,10 +266,7 @@ export async function clearDescribeCache(): Promise<void> {
     await getDescribes(connectionId).clear();
 }
 
-/**
- * Migrate describe cache from old single-key format to per-connection keys
- * Should be called once during app initialization
- */
+/** Should be called once during app initialization */
 export async function migrateDescribeCache(): Promise<boolean> {
     const OLD_KEY = 'describeCache';
     const data = await storage.get([OLD_KEY]);
@@ -283,13 +274,11 @@ export async function migrateDescribeCache(): Promise<boolean> {
 
     if (!oldCache || typeof oldCache !== 'object') return false;
 
-    // Migrate each connection to its own key
     const updates: Record<string, unknown> = {};
     for (const [connectionId, cacheData] of Object.entries(oldCache)) {
         updates[`${STORAGE_PREFIX}${connectionId}`] = cacheData;
     }
 
-    // Write new keys and remove old
     if (Object.keys(updates).length > 0) {
         await storage.set(updates);
     }

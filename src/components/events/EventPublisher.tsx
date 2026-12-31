@@ -10,17 +10,11 @@ import { getPlatform } from '../../platform';
 import styles from './EventsTab.module.css';
 
 interface EventPublisherProps {
-    /** Available platform events */
     platformEvents: Array<{ QualifiedApiName: string; Label?: string; DeveloperName: string }>;
-    /** Called when an event is published successfully */
     onPublishSuccess?: (message: string) => void;
-    /** Called when an error occurs */
     onError?: (message: string) => void;
 }
 
-/**
- * Event publisher card for publishing Platform Events.
- */
 export function EventPublisher({ platformEvents, onPublishSuccess, onError }: EventPublisherProps) {
     const editorRef = useRef<CodeEditorRef>(null);
     const [selectedChannel, setSelectedChannel] = useState('');
@@ -68,7 +62,7 @@ export function EventPublisher({ platformEvents, onPublishSuccess, onError }: Ev
             const stopMessage = err instanceof ConnectionSwitchedError ? err.message : null;
             toast.update(id, stopMessage ?? 'Error', 'error');
             onError?.(stopMessage ?? 'Publish error');
-            // The toast closes itself, too soon to read which org to check
+            // LADR: The toast closes itself, too soon to read which org to check
             if (stopMessage) getPlatform().alert(stopMessage);
         } finally {
             setIsPublishing(false);

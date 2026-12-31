@@ -16,7 +16,6 @@ import {
 } from '../../lib/completion';
 import styles from './SchemaPage.module.css';
 
-// Formula functions for autocomplete - comprehensive list
 const FORMULA_FUNCTIONS = [
     // Logical Functions
     {
@@ -372,7 +371,7 @@ interface FormulaEditorProps {
     onSaveSuccess: () => void;
 }
 
-/** Load fields of related objects so relationship traversal (Owner.Name) can be completed */
+/** LADR: Load fields of related objects so relationship traversal (Owner.Name) can be completed */
 async function loadRelationshipFields(fields: FieldDescribe[]): Promise<RelationshipField[]> {
     const referenceFields = fields.filter(
         f => f.type === 'reference' && f.relationshipName && f.referenceTo?.length > 0
@@ -420,7 +419,6 @@ function getFormulaSuggestions(
     const dotMatch = textBeforeCursor.match(/(\w+)\.$/);
 
     if (dotMatch) {
-        // Show fields for the relationship
         const relName = dotMatch[1].toLowerCase();
         for (const rf of relationshipFields) {
             if (rf.relationshipName.toLowerCase() !== relName) continue;
@@ -435,7 +433,6 @@ function getFormulaSuggestions(
         return suggestions;
     }
 
-    // Direct fields
     for (const f of fields) {
         suggestions.push({
             label: f.name,
@@ -447,7 +444,6 @@ function getFormulaSuggestions(
         });
     }
 
-    // Relationship names
     for (const relName of new Set(relationshipFields.map(rf => rf.relationshipName))) {
         suggestions.push({
             label: relName,
@@ -459,7 +455,6 @@ function getFormulaSuggestions(
         });
     }
 
-    // Formula functions
     for (const fn of FORMULA_FUNCTIONS) {
         suggestions.push({
             label: fn.name,
@@ -486,9 +481,6 @@ function createFormulaCompletionSource(
     };
 }
 
-/**
- * Formula editor modal with autocomplete.
- */
 export function FormulaEditor({
     isOpen,
     onClose,
@@ -510,10 +502,8 @@ export function FormulaEditor({
         metadata: Record<string, unknown>;
     } | null>(null);
 
-    // Formula autocomplete for this field's object
     const [completionSource, setCompletionSource] = useState<CompletionSource | undefined>();
 
-    // Load formula metadata when modal opens
     useEffect(() => {
         if (!isOpen || !field) return;
 
@@ -540,7 +530,6 @@ export function FormulaEditor({
 
         loadFormula();
 
-        // Build completion source
         let cancelled = false;
         loadRelationshipFields(allFields).then(relationshipFields => {
             if (!cancelled) {
@@ -571,7 +560,6 @@ export function FormulaEditor({
             );
             setStatus({ text: 'Formula saved successfully!', type: 'success' });
 
-            // Close modal after brief delay
             setTimeout(() => {
                 onClose();
                 onSaveSuccess();

@@ -46,8 +46,6 @@ function cssVariable(name: string): string {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
-// --- TextMate registry ---------------------------------------------------------
-
 const grammarInfos = new Map<string, EditorGrammarInfo>();
 let registry: Registry | null = null;
 
@@ -77,8 +75,6 @@ function getRegistry(): Registry {
     });
     return registry;
 }
-
-// --- Theme -----------------------------------------------------------------------
 
 /**
  * Which look the editors take, following the sftools theme setting: "system" matches
@@ -139,7 +135,7 @@ async function applyTheme(): Promise<void> {
     const look = currentLook();
     try {
         const theme = await requestTokenColors(look);
-        // The setting changed while the host was answering; the newer apply wins
+        // LADR: The setting changed while the host was answering; the newer apply wins
         if (currentLook() !== look) return;
         const defaults =
             look === 'vscode'
@@ -155,7 +151,7 @@ async function applyTheme(): Promise<void> {
         const reg = getRegistry();
         reg.setTheme(raw);
         defineTheme(look, buildTokenRules(reg.getColorMap()));
-        // Token names map to colors by index, so everything needs tokenizing again
+        // LADR: Token names map to colors by index, so everything needs tokenizing again
         for (const [language, grammar] of grammars) setTokensProvider(language, grammar);
     } catch (error) {
         // Keep Monaco's own highlighting, in the look's editor colors
@@ -200,8 +196,6 @@ export function useEditorTheme(): string {
     useEffect(startTheme, []);
     return THEME_NAME;
 }
-
-// --- Syntax highlighting -----------------------------------------------------------
 
 class TextMateState implements languages.IState {
     constructor(readonly stack: StateStack) {}
@@ -261,8 +255,6 @@ export function prepareEditorLanguage(language: CodeEditorLanguage): void {
     });
 }
 
-// --- Completions -------------------------------------------------------------------
-
 const completionSources = new Map<CodeEditorLanguage, CompletionSource>();
 
 export function hostCompletionSource(language: CodeEditorLanguage): CompletionSource | undefined {
@@ -291,8 +283,6 @@ export function hostCompletionSource(language: CodeEditorLanguage): CompletionSo
     }
     return source;
 }
-
-// --- Fonts -------------------------------------------------------------------------
 
 export function hostEditorOptions(): editor.IEditorOptions {
     const options: editor.IEditorOptions = { fontSize: 13 };

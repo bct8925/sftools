@@ -1,4 +1,3 @@
-// REST API History - thin wrapper around ScriptHistory
 import { forwardRef } from 'react';
 import { ScriptHistory, type ScriptHistoryRef } from '../script-list/ScriptHistory';
 import { REST_API_HISTORY } from '../../lib/history-manager';

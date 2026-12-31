@@ -1,4 +1,3 @@
-// Searchable object picker for Data Import
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { filterObjects } from '../../lib/schema-utils';
 import type { SObjectDescribe } from '../../types/salesforce';
@@ -50,7 +49,6 @@ export function ObjectSearchSelect({
         setOpen(true);
     }, []);
 
-    // Close dropdown when clicking outside
     useEffect(() => {
         function handleClickOutside(e: MouseEvent) {
             if (containerRef.current && !containerRef.current.contains(e.target as Node)) {

@@ -1,6 +1,6 @@
-// The one place that changes the saved Connections, for extension pages and the service worker.
-// They are one array under one storage key, so every change rewrites all of them. A Web Lock,
-// shared by everything on the extension's origin, runs the changes one at a time.
+// LADR: The one place that changes the saved Connections, for extension pages and the service
+// worker. They are one array under one storage key, so every change rewrites all of them. A Web
+// Lock, shared by everything on the extension's origin, runs the changes one at a time.
 
 import type { SalesforceConnection } from '../types/salesforce';
 import { getPlatform, storage } from '../platform';
@@ -8,7 +8,7 @@ import { getPlatform, storage } from '../platform';
 const LOCK_NAME = 'sftools:connections';
 
 /**
- * Read, change and save the Connections as one step.
+ * LADR: Read, change and save the Connections as one step.
  * `change` gets the saved list (undefined before the first save) and returns the new list, or
  * null to save nothing. It is synchronous so that no network call, and no second change
  * (which would deadlock), can happen while the lock is held.
@@ -17,7 +17,7 @@ const LOCK_NAME = 'sftools:connections';
 export async function changeConnections(
     change: (saved: SalesforceConnection[] | undefined) => SalesforceConnection[] | null
 ): Promise<boolean> {
-    // VS Code Connections come from the sf CLI and can't be written
+    // LADR: VS Code Connections come from the sf CLI and can't be written
     if (!getPlatform().capabilities.manageConnections) return false;
 
     return navigator.locks.request(LOCK_NAME, async () => {

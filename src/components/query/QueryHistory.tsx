@@ -1,4 +1,3 @@
-// Query History - thin wrapper around ScriptHistory
 import { forwardRef } from 'react';
 import { ScriptHistory, type ScriptHistoryRef } from '../script-list/ScriptHistory';
 import { QUERY_HISTORY, type HistoryEntry } from '../../lib/history-manager';
@@ -11,7 +10,6 @@ interface QueryHistoryProps {
     onSelectQuery: (query: string) => void;
 }
 
-// Extended history entry with query property
 interface QueryHistoryEntry extends HistoryEntry {
     query: string;
     objectName?: string;

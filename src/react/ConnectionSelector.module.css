@@ -82,7 +82,6 @@
     white-space: nowrap;
 }
 
-/* Responsive: smaller screens */
 @media (max-width: 480px) {
     .selectorBtn {
         max-width: 150px;

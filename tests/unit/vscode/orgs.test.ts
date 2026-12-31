@@ -95,6 +95,24 @@ describe('OrgService', () => {
         expect(service.getLastError()).toBe('sf was not found');
     });
 
+    it('keeps the last known orgs when a refresh fails', async () => {
+        // Setup
+        const cli = fakeCli(orgs);
+        const service = new OrgService(cli, () => undefined);
+        await service.getOrgs();
+        cli.listOrgs.mockRejectedValue(new Error('sf timed out'));
+
+        // Test
+        await service.refresh();
+
+        // Asserts
+        expect((await service.getConnections()).map(({ id }) => id)).toEqual([
+            'a@x.com',
+            'b@x.com',
+        ]);
+        expect(service.getLastError()).toBe('sf timed out');
+    });
+
     it('prefers the default org when several users share an instance', async () => {
         const service = new OrgService(fakeCli(orgs), () => undefined);
         expect(

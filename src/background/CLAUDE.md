@@ -59,7 +59,7 @@ const handlers: Record<string, (request: BackgroundRequest) => Promise<ProxyResp
   fetch: handleFetch,
   connectProxy: () => connectNative(),
   disconnectProxy: () => { disconnectNative(); return Promise.resolve({ success: true }); },
-  checkProxyConnection: () => Promise.resolve({ success: true, ...getProxyInfo() }),
+  checkProxyConnection: async () => { await startupRoutable; return { success: true, ...getProxyInfo() }; },
   getProxyInfo: async () => { await startupConnect; return { success: true, ...getProxyInfo() }; },
   tokenExchange: handleTokenExchange,
   subscribe: proxyRequired(handleSubscribe),
@@ -89,7 +89,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
 #### Request Routing
 
-The `fetch` handler first waits for the auto-connect, up to one shared limit of 2 seconds from the service worker's start. Each send then goes through `sendThroughProxy` (`proxy-route.ts`), and directly only when:
+The `fetch`, `tokenExchange` and `checkProxyConnection` handlers first wait for the auto-connect, up to one shared limit of 2 seconds from the service worker's start. Each `fetch` send then goes through `sendThroughProxy` (`proxy-route.ts`), and directly only when:
 
 - the proxy is not connected, or never got the request (anything but a `MaybeSentError`)
 - the proxy never connected to Salesforce (`notSent`). The proxy stays connected, and is skipped for that origin for 30 seconds

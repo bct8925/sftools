@@ -188,6 +188,54 @@ describe('proxy auto-connect on service worker start', () => {
         expect(fetch).not.toHaveBeenCalled();
     });
 
+    const SIGN_IN = {
+        type: 'tokenExchange',
+        code: 'code',
+        redirectUri: 'https://sftools.dev/callback',
+        loginDomain: 'https://login.salesforce.com',
+        clientId: 'cid',
+        useDpop: false,
+        proxyOnly: true,
+    };
+
+    it.each([
+        ['a Legacy sign-in', SIGN_IN, ['init', 'rest']],
+        ['the check before a sign-in', { type: 'checkProxyConnection' }, ['init']],
+    ])('holds %s until the handshake is done', async (_case, request, expectedPosts) => {
+        // Setup
+        chrome._setStorageData({ proxyEnabled: true });
+        await import('../../../src/background/background');
+
+        // Test
+        const onAnswer = send(request);
+        await settle();
+        const answersBeforeHandshake = onAnswer.mock.calls.length;
+        answerInit(INIT_OK);
+        await settle();
+
+        // Asserts
+        expect(answersBeforeHandshake).toBe(0);
+        expect(posted).toEqual(expectedPosts);
+        expect(onAnswer).toHaveBeenCalledTimes(1);
+    });
+
+    it('answers the check before a sign-in after 2 seconds when the proxy never answers', async () => {
+        // Setup
+        vi.useFakeTimers();
+        chrome._setStorageData({ proxyEnabled: true });
+        await import('../../../src/background/background');
+
+        // Test
+        const onAnswer = send({ type: 'checkProxyConnection' });
+        await vi.advanceTimersByTimeAsync(1999);
+        const answersBeforeLimit = onAnswer.mock.calls.length;
+        await vi.advanceTimersByTimeAsync(1);
+
+        // Asserts
+        expect(answersBeforeLimit).toBe(0);
+        expect(onAnswer).toHaveBeenCalledWith(expect.objectContaining({ connected: false }));
+    });
+
     it('holds requests for 2 seconds only when the proxy never answers', async () => {
         // Setup
         vi.useFakeTimers();

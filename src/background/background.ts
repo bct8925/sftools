@@ -513,9 +513,10 @@ const handlers: Record<string, (request: BackgroundRequest) => Promise<ProxyResp
         return Promise.resolve({ success: true });
     },
 
-    checkProxyConnection: () => {
-        const info = getProxyInfo();
-        return Promise.resolve({ success: true, ...info });
+    // Sign-in asks this to choose its flow, so a proxy that is still starting must count
+    checkProxyConnection: async () => {
+        await startupRoutable;
+        return { success: true, ...getProxyInfo() };
     },
 
     // Thumbprint of the DPoP key, sent as dpop_jkt on /authorize (the key lives here)
@@ -536,8 +537,9 @@ const handlers: Record<string, (request: BackgroundRequest) => Promise<ProxyResp
         return { success: true, ...getProxyInfo() };
     },
 
-    tokenExchange: (request: BackgroundRequest) => {
+    tokenExchange: async (request: BackgroundRequest) => {
         const req = request as TokenExchangeRequest;
+        await startupRoutable;
         return exchangeCodeForTokens(
             req.code,
             req.redirectUri,

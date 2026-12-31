@@ -1,6 +1,3 @@
-// Salesforce Service Module
-// All Salesforce API operations for the application
-
 import type {
     DescribeGlobalResult,
     ObjectDescribeResult,
@@ -20,14 +17,7 @@ import { ConnectionRun } from './connection-run';
 import { salesforceRequest } from './salesforce-request';
 import { ensureTraceFlag, getLatestAnonymousLog } from './debug-logs';
 
-// ============================================================
-// Tooling API Utilities
-// ============================================================
-
-/**
- * Bulk delete records using Tooling API composite endpoint
- * Batches deletes into groups of 25 (Tooling API composite limit)
- */
+/** LADR: Batches deletes into groups of 25 (Tooling API composite limit) */
 async function bulkDeleteTooling(sobjectType: string, ids: string[]): Promise<number> {
     const run = new ConnectionRun();
     let deletedCount = 0;
@@ -67,10 +57,6 @@ function escapeSoql(str: string): string {
         .replace(/_/g, '\\_');
 }
 
-// ============================================================
-// Describe Cache
-// ============================================================
-
 const DESCRIBE_CACHE_PREFIX = 'describeCache_';
 
 interface DescribeCache {
@@ -78,16 +64,10 @@ interface DescribeCache {
     objects: Record<string, ObjectDescribeResult>;
 }
 
-/**
- * Get the storage key for a connection's describe cache
- */
 function getDescribeCacheKey(connectionId: string): string {
     return `${DESCRIBE_CACHE_PREFIX}${connectionId}`;
 }
 
-/**
- * Get the describe cache for a connection
- */
 async function getDescribeCache(connectionId: string | null): Promise<DescribeCache> {
     if (!connectionId) return { global: null, objects: {} };
 
@@ -119,9 +99,6 @@ async function setDescribeCache(
     await storage.set({ [key]: cache });
 }
 
-/**
- * Clear describe cache for the current connection
- */
 export async function clearDescribeCache(): Promise<void> {
     const connectionId = getActiveConnectionId();
     if (!connectionId) return;
@@ -129,10 +106,7 @@ export async function clearDescribeCache(): Promise<void> {
     await storage.remove(getDescribeCacheKey(connectionId));
 }
 
-/**
- * Migrate describe cache from old single-key format to per-connection keys
- * Should be called once during app initialization
- */
+/** Should be called once during app initialization */
 export async function migrateDescribeCache(): Promise<boolean> {
     const OLD_KEY = 'describeCache';
     const data = await storage.get([OLD_KEY]);
@@ -140,13 +114,11 @@ export async function migrateDescribeCache(): Promise<boolean> {
 
     if (!oldCache || typeof oldCache !== 'object') return false;
 
-    // Migrate each connection to its own key
     const updates: Record<string, DescribeCache> = {};
     for (const [connectionId, cacheData] of Object.entries(oldCache)) {
         updates[getDescribeCacheKey(connectionId)] = cacheData as DescribeCache;
     }
 
-    // Write new keys and remove old
     if (Object.keys(updates).length > 0) {
         await storage.set(updates);
     }
@@ -155,18 +127,11 @@ export async function migrateDescribeCache(): Promise<boolean> {
     return true;
 }
 
-// ============================================================
-// User & Session
-// ============================================================
-
 interface ChatterUser {
     id: string;
     name: string;
 }
 
-/**
- * Get current user ID
- */
 export async function getCurrentUserId(run?: ConnectionRun): Promise<string> {
     const response = await salesforceRequest<ChatterUser>(
         `/services/data/v${API_VERSION}/chatter/users/me`,
@@ -178,18 +143,13 @@ export async function getCurrentUserId(run?: ConnectionRun): Promise<string> {
     return response.json.id;
 }
 
-// ============================================================
-// Apex Execution
-// ============================================================
-
 export interface ExecuteAnonymousResult {
     execution: ApexExecutionResult;
     debugLog: string | null;
 }
 
 /**
- * Execute anonymous Apex code
- * When debug is true, sets up trace flags and retrieves the debug log.
+ * LADR: When debug is true, sets up trace flags and retrieves the debug log.
  * When debug is false (default), skips trace flag setup and log retrieval for faster execution.
  * Switching org stops the run before its next step.
  */
@@ -198,16 +158,14 @@ export async function executeAnonymousApex(
     onProgress?: (message: string) => void,
     debug = false
 ): Promise<ExecuteAnonymousResult> {
-    // Apex can change anything, though it is sent as a GET
+    // LADR: Apex can change anything, though it is sent as a GET
     const run = new ConnectionRun({ changesData: true });
     if (debug) {
-        // Step 1: Setup trace flag
         onProgress?.('Setting up trace...');
         const userId = await getCurrentUserId(run);
         await ensureTraceFlag(userId, run);
     }
 
-    // Step 2: Execute the apex
     onProgress?.('Executing...');
     const encodedCode = encodeURIComponent(apexCode);
     const response = await salesforceRequest<ApexExecutionResult>(
@@ -220,7 +178,6 @@ export async function executeAnonymousApex(
         throw new Error('No execution result returned from API');
     }
 
-    // Step 3: Get debug log (only if debug mode and execution compiled)
     let debugLog: string | null = null;
     if (debug && execution.compiled) {
         onProgress?.('Fetching log...');
@@ -246,10 +203,6 @@ export interface QueryMoreResult {
     nextRecordsUrl: string | null;
 }
 
-/**
- * Execute a SOQL query with column metadata
- * Fetches column metadata first, then query results
- */
 export async function executeQueryWithColumns(
     soql: string,
     useToolingApi = false,
@@ -260,7 +213,7 @@ export async function executeQueryWithColumns(
     const apiPath = useToolingApi ? 'tooling/query' : includeDeleted ? 'queryAll' : 'query';
     const baseUrl = `/services/data/v${API_VERSION}/${apiPath}/?q=${encodedQuery}`;
 
-    // NOTE: These requests are intentionally sequential, not parallel.
+    // LADR: NOTE: These requests are intentionally sequential, not parallel.
     // The columns request acts as a validation gate — if the SOQL is invalid,
     // we get the error from this lightweight call before running the full data query.
     // This also ensures error messages come from the columns endpoint, which is consistent.
@@ -270,7 +223,6 @@ export async function executeQueryWithColumns(
     }>(`${baseUrl}&columns=true`, { run });
     const columnData = columnsResponse.json ?? { columnMetadata: [], entityName: null };
 
-    // Only proceed with data request if columns request succeeded
     const dataResponse = await salesforceRequest<QueryResult>(`${baseUrl}`, { run });
     const queryData = dataResponse.json ?? { records: [], totalSize: 0, done: true };
 
@@ -284,9 +236,6 @@ export async function executeQueryWithColumns(
     };
 }
 
-/**
- * Fetch more results from a paginated query using nextRecordsUrl
- */
 export async function fetchQueryMore(nextRecordsUrl: string): Promise<QueryMoreResult> {
     const response = await salesforceRequest<QueryResult>(nextRecordsUrl);
     const data = response.json;
@@ -298,14 +247,6 @@ export async function fetchQueryMore(nextRecordsUrl: string): Promise<QueryMoreR
     };
 }
 
-// ============================================================
-// SObject Operations
-// ============================================================
-
-/**
- * Get global describe metadata (all objects)
- * Uses cache if available, otherwise fetches and caches
- */
 export async function getGlobalDescribe(
     bypassCache = false,
     run = new ConnectionRun()
@@ -328,17 +269,12 @@ export async function getGlobalDescribe(
         throw new Error('No global describe data returned from API');
     }
 
-    // Cache the result
     await setDescribeCache(run.connectionId, 'global', data);
     run.assertActive();
 
     return data;
 }
 
-/**
- * Get object describe metadata (field definitions, etc.)
- * Uses cache if available, otherwise fetches and caches
- */
 export async function getObjectDescribe(
     objectType: string,
     bypassCache = false,
@@ -362,7 +298,6 @@ export async function getObjectDescribe(
         throw new Error(`No describe data returned for ${objectType}`);
     }
 
-    // Cache the result
     await setDescribeCache(run.connectionId, objectType, data);
     run.assertActive();
 
@@ -374,9 +309,6 @@ export interface RecordWithRelationships {
     nameFieldMap: Record<string, string>;
 }
 
-/**
- * Get a single record with relationship names included
- */
 export async function getRecordWithRelationships(
     objectType: string,
     recordId: string,
@@ -384,7 +316,6 @@ export async function getRecordWithRelationships(
 ): Promise<RecordWithRelationships> {
     const run = new ConnectionRun();
 
-    // Collect unique referenced object types
     const referencedTypes = new Set<string>();
     for (const field of fields) {
         if (field.type === 'reference' && field.referenceTo?.length > 0) {
@@ -392,7 +323,6 @@ export async function getRecordWithRelationships(
         }
     }
 
-    // Get describes for all referenced types to find their name fields
     const nameFieldMap: Record<string, string> = {};
     if (referencedTypes.size > 0) {
         const describes = await Promise.all(
@@ -411,7 +341,6 @@ export async function getRecordWithRelationships(
         });
     }
 
-    // Build field list including relationship name fields
     const fieldNames = ['Id'];
     for (const field of fields) {
         if (field.name === 'Id') continue;
@@ -420,7 +349,6 @@ export async function getRecordWithRelationships(
         if (field.type === 'reference' && field.relationshipName && field.referenceTo?.length > 0) {
             const refType = field.referenceTo[0];
             const nameField = nameFieldMap[refType];
-            // Only include relationship field if the referenced object has a name field
             if (nameField) {
                 fieldNames.push(`${field.relationshipName}.${nameField}`);
             }
@@ -440,9 +368,6 @@ export async function getRecordWithRelationships(
     return { record: response.json.records[0], nameFieldMap };
 }
 
-/**
- * Update a record
- */
 export async function updateRecord(
     objectType: string,
     recordId: string,
@@ -454,19 +379,12 @@ export async function updateRecord(
     });
 }
 
-/**
- * Delete a record
- */
 export async function deleteRecord(objectType: string, recordId: string): Promise<void> {
     await salesforceRequest(`/services/data/v${API_VERSION}/sobjects/${objectType}/${recordId}`, {
         method: 'DELETE',
     });
 }
 
-/**
- * Execute a generic REST API request
- * Returns raw response data for the REST API explorer
- */
 export async function executeRestRequest(
     endpoint: string,
     method: string,
@@ -500,11 +418,7 @@ export async function executeRestRequest(
     };
 }
 
-// ============================================================
-// Streaming Channels - Re-exported from streaming.ts
-// ============================================================
-
-// Re-exports for backward compatibility
+// LADR: Re-exports for backward compatibility
 export {
     getEventChannels,
     getPushTopics,
@@ -514,11 +428,7 @@ export {
     type PublishEventResult,
 } from './streaming';
 
-// ============================================================
-// Utils Tab - API Helpers
-// ============================================================
-
-// Re-export debug log functions for backward compatibility
+// LADR: Re-export debug log functions for backward compatibility
 export {
     getDebugLogStats,
     deleteDebugLogs,
@@ -534,9 +444,6 @@ interface User {
     Username: string;
 }
 
-/**
- * Search users by name or username
- */
 export async function searchUsers(searchTerm: string): Promise<User[]> {
     const escaped = escapeSoql(searchTerm);
     const query = encodeURIComponent(
@@ -548,9 +455,6 @@ export async function searchUsers(searchTerm: string): Promise<User[]> {
     return response.json?.records ?? [];
 }
 
-/**
- * Search flows by name
- */
 export async function searchFlows(searchTerm: string): Promise<FlowDefinition[]> {
     const escaped = escapeSoql(searchTerm);
     const query = encodeURIComponent(
@@ -562,9 +466,6 @@ export async function searchFlows(searchTerm: string): Promise<FlowDefinition[]>
     return response.json?.records ?? [];
 }
 
-/**
- * Get all versions of a flow
- */
 export async function getFlowVersions(flowDefinitionId: string): Promise<FlowVersion[]> {
     const query = encodeURIComponent(
         `SELECT Id, VersionNumber, Status, Description FROM Flow WHERE DefinitionId = '${flowDefinitionId}' ORDER BY VersionNumber DESC`
@@ -575,9 +476,6 @@ export async function getFlowVersions(flowDefinitionId: string): Promise<FlowVer
     return response.json?.records ?? [];
 }
 
-/**
- * Delete inactive flow versions
- */
 export async function deleteInactiveFlowVersions(
     versionIds: string[]
 ): Promise<{ deletedCount: number }> {
@@ -589,10 +487,6 @@ export async function deleteInactiveFlowVersions(
     return { deletedCount };
 }
 
-// ============================================================
-// Bulk API v2 - Query Export (Re-exports)
-// ============================================================
-
 export {
     createBulkQueryJob,
     getBulkQueryJobStatus,
@@ -601,10 +495,6 @@ export {
     executeBulkQueryExport,
     type BulkQueryJob,
 } from './bulk-query';
-
-// ============================================================
-// Bulk API v2 - Ingest (Re-exports)
-// ============================================================
 
 export {
     createBulkIngestJob,
@@ -617,10 +507,6 @@ export {
     abortBulkIngestJob,
     executeBulkIngest,
 } from './bulk-ingest';
-
-// ============================================================
-// Formula Field Editor
-// ============================================================
 
 interface CustomField {
     Id: string;
@@ -638,14 +524,10 @@ export interface FormulaFieldMetadata {
     metadata: CustomField['Metadata'];
 }
 
-/**
- * Get formula field metadata from Tooling API
- */
 export async function getFormulaFieldMetadata(
     objectType: string,
     fieldName: string
 ): Promise<FormulaFieldMetadata> {
-    // Query the CustomField via Tooling API
     const query = encodeURIComponent(
         `SELECT Id, FullName, Metadata FROM CustomField WHERE TableEnumOrId = '${objectType}' AND DeveloperName = '${fieldName.replace(/__c$/, '')}'`
     );
@@ -666,9 +548,6 @@ export async function getFormulaFieldMetadata(
     };
 }
 
-/**
- * Update formula field via Tooling API
- */
 export async function updateFormulaField(
     fieldId: string,
     formula: string,

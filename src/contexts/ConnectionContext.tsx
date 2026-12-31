@@ -68,16 +68,13 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
     );
     const [isLoading, setIsLoading] = useState(true);
 
-    // Refresh connections from storage and sync active connection state
     const refreshConnections = useCallback(async () => {
         const conns = await loadConnections();
         setConnections(conns);
 
-        // Sync active connection with current module state
         const activeId = getActiveConnectionId();
         let active = conns.find(c => c.id === activeId) || null;
 
-        // Auto-select the default org (sf CLI) or the most recently used connection
         if (!active && conns.length > 0) {
             active = pickInitialConnection(conns);
             setActiveConn(active);
@@ -86,7 +83,6 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
         setActiveConnectionState(active);
     }, []);
 
-    // Initial load
     useEffect(() => {
         refreshConnections().then(() => {
             setIsLoading(false);
@@ -105,12 +101,12 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
         });
     }, [refreshConnections]);
 
-    // Every switch the user makes comes through here. Disconnecting (null) is not asked about:
-    // it follows a removal, which has its own prompt, or a lost session.
+    // LADR: Every switch the user makes comes through here. Disconnecting (null) is not asked
+    // about: it follows a removal, which has its own prompt, or a lost session.
     const setActiveConnection = useCallback(async (conn: SalesforceConnection | null) => {
         const tools = getToolsWithUnsavedChanges();
         const mustAsk = conn && conn.id !== getActiveConnectionId() && tools.length > 0;
-        // With nothing to ask, switch at once: no request may slip in before it
+        // LADR: With nothing to ask, switch at once: no request may slip in before it
         if (mustAsk && !(await confirmLeavingUnsavedChanges(tools))) return;
 
         setActiveConn(conn);
@@ -146,7 +142,6 @@ export function ConnectionProvider({ children }: ConnectionProviderProps) {
         [refreshConnections]
     );
 
-    // Memoize context value to prevent unnecessary re-renders
     const value = useMemo<ConnectionContextType>(
         () => ({
             connections,

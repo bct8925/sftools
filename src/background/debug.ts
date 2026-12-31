@@ -1,6 +1,4 @@
 /**
- * Debug logging utility for background service worker.
- *
  * DEBUG is set at build time via Vite's define config:
  * - `npm run build` or `npm run watch` → DEBUG = true
  * - `npm run package` → DEBUG = false

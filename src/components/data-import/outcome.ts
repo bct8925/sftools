@@ -1,4 +1,3 @@
-// Wording for how a Data Import ended
 import type { DataImportOutcome, DataImportStatus } from '../../types/salesforce';
 
 const STATUS_LABELS: Record<DataImportStatus, string> = {
@@ -16,7 +15,7 @@ export function describeOutcome({ status, finishedJobCount, jobCount }: DataImpo
     return `${headline}: ${finishedJobCount} of ${jobCount} Bulk ${jobCount === 1 ? 'Job' : 'Jobs'} finished`;
 }
 
-/** Row counts for the toast. Rows with no result are named, as they may be in the org. */
+/** LADR: Rows with no result are named, as they may be in the org. */
 export function describeCounts(outcome: DataImportOutcome): string {
     const counts = [
         `${outcome.successCount.toLocaleString()} succeeded`,
@@ -28,7 +27,6 @@ export function describeCounts(outcome: DataImportOutcome): string {
     return counts.join(', ');
 }
 
-/** Whether any row needs the user's attention */
 export function hasRowProblems(outcome: DataImportOutcome): boolean {
     return (
         outcome.status !== 'complete' ||

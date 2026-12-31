@@ -1,4 +1,3 @@
-// Execute section — import button, results, and downloads
 import { useCallback } from 'react';
 import { getPlatform } from '../../platform';
 import { downloadCsv } from '../../lib/csv-utils';

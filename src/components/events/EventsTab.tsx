@@ -31,12 +31,10 @@ interface StreamEvent {
     isSystemMessage?: boolean;
 }
 
-// Generate unique event ID
 const generateEventId = (): string => {
     return `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
 };
 
-// Extract event type from payload
 const extractEventType = (payload: unknown, channel: string): string => {
     if (typeof payload === 'object' && payload !== null) {
         const p = payload as Record<string, unknown>;
@@ -71,7 +69,6 @@ const formatReplayId = (replayId: number | string | undefined): string => {
     }
 };
 
-// Format time for display
 const formatTime = (isoString: string): string => {
     const date = new Date(isoString);
     return date.toLocaleTimeString(undefined, {
@@ -102,27 +99,21 @@ export function EventsTab() {
 
     const streamEditorRef = useRef<CodeEditorRef>(null);
 
-    // Event table state
     const [events, setEvents] = useState<StreamEvent[]>([]);
     const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
     const [openedEventIds, setOpenedEventIds] = useState<Set<string>>(() => new Set());
 
-    // Channel data
     const [channels, setChannels] = useState<StreamingChannels>(NO_CHANNELS);
 
-    // Subscription state
     const [selectedChannel, setSelectedChannel] = useState('');
     const [replayPreset, setReplayPreset] = useState('LATEST');
     const [replayId, setReplayId] = useState('');
 
-    // Settings modal state
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
-    // Streaming card collapse state
     const [isStreamingCollapsed, setIsStreamingCollapsed] = useState(false);
     const handleToggleStreaming = useCallback(() => setIsStreamingCollapsed(prev => !prev), []);
 
-    // Add a row to the event table
     const handleEventReceived = useCallback(
         (eventData: SubscriptionEvent, isSystemMessage: boolean) => {
             const timestamp = new Date().toISOString();
@@ -145,7 +136,6 @@ export function EventsTab() {
             setEvents(prev => {
                 const next = [...prev, event];
 
-                // Count both types in a single pass
                 let nonSystemCount = 0;
                 let systemCount = 0;
                 for (const e of next) {
@@ -153,13 +143,11 @@ export function EventsTab() {
                     else nonSystemCount++;
                 }
 
-                // Enforce limit on non-system events while preserving order
                 if (nonSystemCount > MAX_EVENTS) {
                     const idx = next.findIndex(e => !e.isSystemMessage);
                     if (idx !== -1) next.splice(idx, 1);
                 }
 
-                // Enforce limit on system events
                 if (systemCount > MAX_SYSTEM_EVENTS) {
                     const idx = next.findIndex(e => e.isSystemMessage);
                     if (idx !== -1) next.splice(idx, 1);
@@ -230,7 +218,6 @@ export function EventsTab() {
         reportProblem,
     ]);
 
-    // Open event in Monaco editor
     const handleOpenEvent = useCallback((event: StreamEvent) => {
         const formatted = JSON.stringify(event.payload, null, 2);
         streamEditorRef.current?.setValue(formatted);
@@ -238,7 +225,6 @@ export function EventsTab() {
         setOpenedEventIds(prev => new Set(prev).add(event.id));
     }, []);
 
-    // Clear stream and events
     const clearStream = useCallback(() => {
         setEvents([]);
         setSelectedEventId(null);
@@ -246,7 +232,7 @@ export function EventsTab() {
         streamEditorRef.current?.setValue('// Click Open on any event to view details\n');
     }, []);
 
-    // A new Active Connection means a new org: start over with its Channels
+    // LADR: A new Active Connection means a new org: start over with its Channels
     useEffect(() => {
         let isStale = false;
 
@@ -346,9 +332,7 @@ export function EventsTab() {
                             data-testid="event-channel-select"
                         />
                     </div>
-                    {/* Viewer Layout */}
                     <div className={styles.viewer}>
-                        {/* Monaco Editor */}
                         <CodeEditor
                             ref={streamEditorRef}
                             language="json"
@@ -358,7 +342,6 @@ export function EventsTab() {
                             data-testid="event-stream-editor"
                         />
 
-                        {/* Event Table (1/3) */}
                         <div className={styles.viewerTable}>
                             {events.length === 0 ? (
                                 <div className={styles.emptyState}>
@@ -412,7 +395,6 @@ export function EventsTab() {
 
             <EventPublisher platformEvents={channels.platformEvents} />
 
-            {/* Settings Modal */}
             <Modal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)}>
                 <EventsSettingsModal
                     replayPreset={replayPreset}

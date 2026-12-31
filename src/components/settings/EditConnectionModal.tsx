@@ -17,7 +17,7 @@ export function EditConnectionModal({ connectionId, onClose }: EditConnectionMod
     const [clientId, setClientId] = useState('');
     const [sessionType, setSessionType] = useState<SessionType>('DPoP');
     const [connection, setConnection] = useState<SalesforceConnection | null>(null);
-    // Session type only applies to sftools' own OAuth (not sf CLI orgs in VS Code)
+    // LADR: Session type only applies to sftools' own OAuth (not sf CLI orgs in VS Code)
     const canChooseSessionType = getPlatform().capabilities.oauth;
 
     useEffect(() => {
@@ -62,7 +62,7 @@ export function EditConnectionModal({ connectionId, onClose }: EditConnectionMod
             reauthorize = confirm(`${changes.join(' and ')}. Re-authorize now to ${target}?`);
         }
 
-        // Start sign-in before any other await, so Chrome's site access prompt can still use
+        // LADR: Start sign-in before any other await, so Chrome's site access prompt can still use
         // the click. A new session type is saved by the callback once sign-in succeeds, so a
         // failed or abandoned sign-in leaves the connection showing the session it really has.
         // If the new type can't sign in, the user is offered a Legacy sign-in instead.

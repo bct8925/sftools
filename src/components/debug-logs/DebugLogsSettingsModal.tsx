@@ -25,30 +25,23 @@ interface DebugLogsSettingsModalProps {
     onClose: () => void;
 }
 
-/**
- * Settings modal for Debug Logs tab
- * Contains trace flag management and cleanup operations
- */
 export function DebugLogsSettingsModal({ onClose }: DebugLogsSettingsModalProps) {
     const { activeConnection, isAuthenticated } = useConnection();
 
-    // Trace flag state
     const [enableForMeLoading, setEnableForMeLoading] = useState(false);
 
-    // Cleanup state
     const [deleteLogsLoading, setDeleteLogsLoading] = useState(false);
     const [deleteFlagsLoading, setDeleteFlagsLoading] = useState(false);
 
     const toast = useToast();
 
-    // Clear state on connection change
     useEffect(() => {
         setEnableForMeLoading(false);
         setDeleteLogsLoading(false);
         setDeleteFlagsLoading(false);
     }, [activeConnection?.id]);
 
-    // An error toast closes itself, too soon to read which org to check
+    // LADR: An error toast closes itself, too soon to read which org to check
     const reportError = useCallback(
         (toastId: string, error: Error) => {
             if (isStoppedRead(error)) {
@@ -118,7 +111,7 @@ export function DebugLogsSettingsModal({ onClose }: DebugLogsSettingsModalProps)
         const isConfirmed = await getPlatform().confirm(
             'Delete ALL trace flags? This cannot be undone.'
         );
-        // The org can change while the question is open
+        // LADR: The org can change while the question is open
         if (!isConfirmed || run.isStopped) return;
 
         const id = toast.show('Deleting trace flags...', 'loading');
@@ -198,7 +191,6 @@ export function DebugLogsSettingsModal({ onClose }: DebugLogsSettingsModalProps)
                 />
             </div>
             <div className={styles.content}>
-                {/* Enable Trace Flag Section */}
                 <div className={styles.section}>
                     <h4 className={styles.sectionTitle}>Enable Trace Flag</h4>
                     <button
@@ -221,7 +213,6 @@ export function DebugLogsSettingsModal({ onClose }: DebugLogsSettingsModalProps)
                     />
                 </div>
 
-                {/* Cleanup Section */}
                 <div className={styles.section}>
                     <h4 className={styles.sectionTitle}>Cleanup</h4>
                     <div className={styles.buttonGroup}>

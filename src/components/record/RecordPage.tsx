@@ -9,15 +9,12 @@ import { useToast } from '../../contexts/ToastContext';
 import styles from './RecordPage.module.css';
 import { getPlatform, storage } from '../../platform';
 
-// State interface
 interface RecordPageState {
-    // URL params
     objectType: string | null;
     recordId: string | null;
     connectionId: string | null;
     instanceUrl: string | null;
 
-    // Data
     fieldDescribe: Record<string, FieldDescribe>;
     nameFieldMap: Record<string, string>;
     originalValues: Record<string, unknown>;
@@ -25,18 +22,15 @@ interface RecordPageState {
     objectLabel: string;
     sortedFields: FieldDescribe[];
 
-    // UI
     isLoading: boolean;
     error: string | null;
     isSaving: boolean;
 
-    // Modal
     previewField: FieldDescribe | null;
     previewValue: unknown;
     isModalOpen: boolean;
 }
 
-// Action types
 type RecordPageAction =
     | { type: 'SET_URL_PARAMS'; objectType: string; recordId: string; connectionId: string }
     | { type: 'SET_ERROR'; error: string }
@@ -56,7 +50,6 @@ type RecordPageAction =
     | { type: 'OPEN_PREVIEW'; field: FieldDescribe; value: unknown }
     | { type: 'CLOSE_PREVIEW' };
 
-// Initial state
 const initialState: RecordPageState = {
     objectType: null,
     recordId: null,
@@ -76,7 +69,6 @@ const initialState: RecordPageState = {
     isModalOpen: false,
 };
 
-// Reducer
 function recordPageReducer(state: RecordPageState, action: RecordPageAction): RecordPageState {
     switch (action.type) {
         case 'SET_URL_PARAMS':
@@ -158,16 +150,11 @@ function recordPageReducer(state: RecordPageState, action: RecordPageAction): Re
     }
 }
 
-/**
- * Record Viewer page - displays and edits a single Salesforce record.
- * Parses URL params for recordId, objectType, and connectionId.
- */
 export function RecordPage() {
     const [state, dispatch] = useReducer(recordPageReducer, initialState);
     const toast = useToast();
     const activeToastRef = useRef<string | null>(null);
 
-    // Computed values
     const changedFields = useMemo(
         () => getChangedFields(state.originalValues, state.currentValues, state.fieldDescribe),
         [state.originalValues, state.currentValues, state.fieldDescribe]
@@ -175,7 +162,6 @@ export function RecordPage() {
     const changeCount = Object.keys(changedFields).length;
     const hasChanges = changeCount > 0;
 
-    // Initialize from URL params and load connection
     useEffect(() => {
         const params = getPlatform().getLaunchParams();
         const objType = params.get('objectType');
@@ -194,7 +180,6 @@ export function RecordPage() {
             connectionId: connId,
         });
 
-        // Load connection and set as active
         const loadConnection = async () => {
             const { connections } = await storage.get(['connections']);
             const connection = (connections as SalesforceConnection[] | undefined)?.find(
@@ -216,7 +201,6 @@ export function RecordPage() {
         loadConnection();
     }, []);
 
-    // Load record when connection is set
     useEffect(() => {
         if (!state.instanceUrl || !state.objectType || !state.recordId) return;
 
@@ -233,13 +217,11 @@ export function RecordPage() {
                     describe.fields
                 );
 
-                // Build field describe map
                 const fieldMap: Record<string, FieldDescribe> = {};
                 for (const field of describe.fields) {
                     fieldMap[field.name] = field;
                 }
 
-                // Sort and filter fields for display
                 const sorted = sortFields(describe.fields);
                 const filtered = filterFields(sorted);
 
@@ -355,7 +337,6 @@ export function RecordPage() {
         }
     }, [state.instanceUrl, state.objectType, state.recordId]);
 
-    // Render error state
     if (state.error && !state.isLoading) {
         return (
             <div data-testid="record-page">

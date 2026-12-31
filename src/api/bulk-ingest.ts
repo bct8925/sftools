@@ -1,5 +1,3 @@
-// Bulk Ingest API v2 — Functions for CSV data import operations
-
 import type {
     BulkIngestJob,
     BulkIngestJobState,
@@ -13,13 +11,6 @@ import { ConnectionRun } from './connection-run';
 import { API_VERSION } from './constants';
 import { salesforceRequest } from './salesforce-request';
 
-// ============================================================
-// Individual Job Operations
-// ============================================================
-
-/**
- * Create a Bulk API v2 ingest job
- */
 export async function createBulkIngestJob(
     config: {
         object: string;
@@ -53,9 +44,6 @@ export async function createBulkIngestJob(
     return response.json;
 }
 
-/**
- * Upload CSV data to a Bulk API v2 ingest job.
- */
 export async function uploadBulkIngestData(
     contentUrl: string,
     csvData: string,
@@ -94,9 +82,6 @@ export async function closeBulkIngestJob(
     return response.json;
 }
 
-/**
- * Get the status of a Bulk API v2 ingest job
- */
 export async function getBulkIngestJobStatus(
     jobId: string,
     run?: ConnectionRun
@@ -105,16 +90,13 @@ export async function getBulkIngestJobStatus(
         `/services/data/v${API_VERSION}/jobs/ingest/${jobId}`,
         { run }
     );
-    // salesforceRequest lets a 404 through, with an error list for a body
+    // LADR: salesforceRequest lets a 404 through, with an error list for a body
     if (!response.json?.state) {
         throw new Error(`No job status returned for job ${jobId}`);
     }
     return response.json;
 }
 
-/**
- * Get the success result CSV for a completed Bulk API v2 ingest job.
- */
 export async function getBulkIngestSuccessResults(
     jobId: string,
     run?: ConnectionRun
@@ -122,9 +104,6 @@ export async function getBulkIngestSuccessResults(
     return fetchResultCsv(jobId, 'successfulResults', run);
 }
 
-/**
- * Get the failure result CSV for a completed Bulk API v2 ingest job
- */
 export async function getBulkIngestFailedResults(
     jobId: string,
     run?: ConnectionRun
@@ -132,9 +111,6 @@ export async function getBulkIngestFailedResults(
     return fetchResultCsv(jobId, 'failedResults', run);
 }
 
-/**
- * Get the unprocessed record CSV for a completed Bulk API v2 ingest job
- */
 export async function getBulkIngestUnprocessedResults(
     jobId: string,
     run?: ConnectionRun
@@ -155,16 +131,13 @@ async function fetchResultCsv(
             run,
         }
     );
-    // salesforceRequest lets a 404 through; its body is an error, not result rows
+    // LADR: salesforceRequest lets a 404 through; its body is an error, not result rows
     if (response.status === 404) {
         throw new Error(`No ${endpoint} found for job ${jobId}`);
     }
     return response.text ?? '';
 }
 
-/**
- * Abort a Bulk API v2 ingest job
- */
 export async function abortBulkIngestJob(jobId: string, run?: ConnectionRun): Promise<void> {
     await salesforceRequest(`/services/data/v${API_VERSION}/jobs/ingest/${jobId}`, {
         run,
@@ -172,10 +145,6 @@ export async function abortBulkIngestJob(jobId: string, run?: ConnectionRun): Pr
         body: JSON.stringify({ state: 'Aborted' }),
     });
 }
-
-// ============================================================
-// One Bulk Job
-// ============================================================
 
 type BulkJobConfig = {
     object: string;
@@ -288,7 +257,7 @@ async function driveBulkJob(
     signal?.throwIfAborted();
 
     onProgress?.(`Processing ${job.name}...`);
-    // Set before the request: a close whose answer is lost may still have landed
+    // LADR: Set before the request: a close whose answer is lost may still have landed
     job.isSubmitted = true;
     await closeBulkIngestJob(id, run);
 
@@ -389,7 +358,7 @@ async function runBulkJob(
         }
     } catch (err) {
         end = signal?.aborted ? 'cancelled' : 'failed';
-        // A job we merely lost sight of may be working fine, so leave it running
+        // LADR: A job we merely lost sight of may be working fine, so leave it running
         const shouldAbort = end === 'cancelled' || !(err instanceof StatusCheckError);
         const settled = await settleBulkJob(run, job, shouldAbort, cancelAbort);
         ({ state, isAborted } = settled);
@@ -410,7 +379,7 @@ async function runBulkJob(
         signal?.removeEventListener('abort', abortOnCancel);
     }
 
-    // A job Salesforce still shows as Open was never asked to process its rows
+    // LADR: A job Salesforce still shows as Open was never asked to process its rows
     const isSubmitted = job.isSubmitted && state !== 'Open';
     // A job left running has no results to give yet
     if (!isSubmitted || !(isAborted || isTerminal(state))) {
@@ -426,10 +395,6 @@ async function runBulkJob(
         problems: [...problems, ...fetched.problems],
     };
 }
-
-// ============================================================
-// Data Import Run
-// ============================================================
 
 /** Join two result CSVs under one header row */
 function appendCsv(combined: string, csv: string): string {
@@ -499,8 +464,8 @@ function buildOutcome(jobCsvs: string[], runs: BulkJobRun[]): DataImportOutcome 
 }
 
 /**
- * Run a Data Import: one Bulk Job per CSV, in order, stopping at the first that doesn't finish.
- * Each CSV has its own header row. Abort `signal` to cancel at any stage.
+ * LADR: Run a Data Import: one Bulk Job per CSV, in order, stopping at the first that
+ * doesn't finish. Each CSV has its own header row. Abort `signal` to cancel at any stage.
  * Resolves with the results collected so far, unless the user switched org: that cancels the
  * run the same way, then rejects, so that nothing of it is shown under the new org.
  */

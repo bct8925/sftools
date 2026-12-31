@@ -1,4 +1,3 @@
-// CSV file upload section with drag-and-drop
 import { useRef, useCallback, useState } from 'react';
 import { parseCsvForPreview } from '../../lib/csv-parse';
 import type { ImportCsvMeta } from './useImportState';
@@ -65,7 +64,7 @@ export function CsvUploadSection({ csv, disabled, onCsvLoaded }: CsvUploadSectio
         (e: React.ChangeEvent<HTMLInputElement>) => {
             const file = e.target.files?.[0];
             if (file) processFile(file);
-            // Reset input so the same file can be re-selected
+            // LADR: Reset input so the same file can be re-selected
             e.target.value = '';
         },
         [processFile]

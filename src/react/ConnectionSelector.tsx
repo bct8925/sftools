@@ -3,10 +3,6 @@ import { useConnection } from '../contexts/ConnectionContext';
 import { SfIcon } from '../components/sf-icon/SfIcon';
 import styles from './ConnectionSelector.module.css';
 
-/**
- * Connection selector dropdown in the header.
- * Shows active connection with a dropdown to switch between orgs.
- */
 export function ConnectionSelector() {
     const { connections, activeConnection, setActiveConnection } = useConnection();
     const [isOpen, setIsOpen] = useState(false);
@@ -26,7 +22,6 @@ export function ConnectionSelector() {
         [setActiveConnection]
     );
 
-    // Close on click outside
     useEffect(() => {
         if (!isOpen) return;
 
@@ -40,7 +35,6 @@ export function ConnectionSelector() {
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [isOpen]);
 
-    // Close on Escape
     useEffect(() => {
         if (!isOpen) return;
 

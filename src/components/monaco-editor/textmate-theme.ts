@@ -1,4 +1,4 @@
-// Pure helpers that turn VS Code's look into a Monaco theme (VS Code build).
+// LADR: Pure helpers that turn VS Code's look into a Monaco theme (VS Code build).
 // TextMate tokenization (vscode-textmate) resolves each token to a foreground color
 // index and a font style. Tokens are named `t<color>.<fontStyle>` and the Monaco
 // theme gets one rule per name, so Monaco paints exactly what VS Code would.

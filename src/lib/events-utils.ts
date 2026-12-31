@@ -1,6 +1,3 @@
-// Events Tab Utility Functions
-// Pure functions extracted for testability
-
 export interface PlatformEventCustom {
     QualifiedApiName: string;
     Label?: string;
@@ -31,14 +28,6 @@ export interface ChannelGroup {
     options: ChannelOption[];
 }
 
-/**
- * Builds grouped channel options for select dropdowns
- * @param platformEvents - Custom platform events
- * @param standardEvents - Standard platform events
- * @param pushTopics - PushTopic channels
- * @param systemTopics - System topic channels
- * @returns Grouped channel data with optgroup labels and options
- */
 export function buildChannelOptions(
     platformEvents: PlatformEventCustom[] = [],
     standardEvents: PlatformEventStandard[] = [],

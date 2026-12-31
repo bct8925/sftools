@@ -50,16 +50,20 @@ export interface Platform {
     openExternal(url: string, options?: OpenExternalOptions): void;
     /** Open an sftools feature (or settings) in a new tab / panel. */
     openFeature(featureId: string): void;
-    /** Open the Record Viewer for a record. */
     openRecord(params: RecordLaunchParams): void;
     /** Save text content to a file chosen by the user (download in Chrome). */
     saveFile(filename: string, content: string, mimeType: string): Promise<void>;
-    /** Show a message the user must dismiss. Like confirm, replaces a dialog VS Code never shows. */
+    /**
+     * LADR: Show a message the user must dismiss. Like confirm, replaces a dialog VS Code never
+     * shows.
+     */
     alert(message: string): void;
-    /** Ask the user a yes/no question. Use this, not window.confirm: a VS Code webview never shows that. */
+    /**
+     * LADR: Ask the user a yes/no question. Use this, not window.confirm: a VS Code webview never
+     * shows that.
+     */
     confirm(message: string): Promise<boolean>;
     /** Parameters this page was launched with (feature, record, ...). */
     getLaunchParams(): URLSearchParams;
-    /** Reload the current page. */
     reload(): void;
 }

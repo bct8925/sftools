@@ -8,7 +8,6 @@ export type TokenType = 'Bearer' | 'DPoP';
  */
 export type SessionType = TokenType | 'Legacy';
 
-// Salesforce Connection
 export interface SalesforceConnection {
     id: string;
     label: string;
@@ -19,7 +18,7 @@ export interface SalesforceConnection {
     /** Token scheme; absent means Bearer (connections made before DPoP) */
     tokenType?: TokenType;
     /**
-     * Session type the user asked for; absent means DPoP (the default). Bearer gives up
+     * LADR: Session type the user asked for; absent means DPoP (the default). Bearer gives up
      * token binding but works with the streaming APIs, which don't accept DPoP yet.
      * Legacy skips Salesforce site access (proxy or implicit flow only).
      * Takes effect at the next authorization; tokenType is what Salesforce issued.
@@ -34,7 +33,6 @@ export interface SalesforceConnection {
     username?: string;
 }
 
-// Query Results
 export interface QueryResult<T = SObject> {
     totalSize: number;
     done: boolean;
@@ -49,7 +47,6 @@ export interface ColumnMetadata {
     joinColumns?: ColumnMetadata[];
 }
 
-// Generic SObject
 export interface SObject {
     Id: string;
     attributes?: {
@@ -59,7 +56,6 @@ export interface SObject {
     [key: string]: unknown;
 }
 
-// Describe Global Results
 export interface DescribeGlobalResult {
     encoding: string;
     maxBatchSize: number;
@@ -80,7 +76,6 @@ export interface SObjectDescribe {
     searchable: boolean;
 }
 
-// Object Describe Results
 export interface ObjectDescribeResult {
     name: string;
     label: string;
@@ -212,7 +207,6 @@ export interface ColumnMapping {
     mappingSource: 'api-name' | 'label' | 'manual' | 'none';
 }
 
-// Apex Execution
 export interface ApexExecutionResult {
     success: boolean;
     compiled: boolean;
@@ -223,7 +217,6 @@ export interface ApexExecutionResult {
     column: number;
 }
 
-// REST API Response
 export interface RestApiResponse<T = unknown> {
     success: boolean;
     status: number;
@@ -233,7 +226,6 @@ export interface RestApiResponse<T = unknown> {
     raw: string;
 }
 
-// Flow Definition
 export interface FlowDefinition {
     Id: string;
     DeveloperName: string;
@@ -248,7 +240,6 @@ export interface FlowVersion {
     Status: string;
 }
 
-// User Info
 export interface UserInfo {
     user_id: string;
     organization_id: string;

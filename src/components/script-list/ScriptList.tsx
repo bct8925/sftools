@@ -1,9 +1,7 @@
-// Shared Script List Components for History and Favorites
 import { useCallback, type ReactNode } from 'react';
 import { type HistoryEntry, type FavoriteEntry } from '../../lib/history-manager';
 import styles from './ScriptList.module.css';
 
-// Generic content accessor type
 type ContentAccessor<T> = (item: T) => string;
 
 interface HistoryListProps<T extends HistoryEntry> {
@@ -18,9 +16,6 @@ interface HistoryListProps<T extends HistoryEntry> {
     renderMeta?: (item: T) => ReactNode;
 }
 
-/**
- * Renders a list of history items with load, favorite, and delete actions.
- */
 export function HistoryList<T extends HistoryEntry>({
     items,
     emptyMessage,
@@ -115,9 +110,6 @@ interface FavoritesListProps<T extends FavoriteEntry> {
     renderMeta?: (item: T) => ReactNode;
 }
 
-/**
- * Renders a list of favorite items with load and delete actions.
- */
 export function FavoritesList<T extends FavoriteEntry>({
     items,
     emptyMessage,

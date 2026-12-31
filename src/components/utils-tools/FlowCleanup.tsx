@@ -23,10 +23,6 @@ interface DeleteResult {
 
 type StatusType = 'loading' | 'success' | 'error';
 
-/**
- * Flow Version Cleanup Tool.
- * Searches flows and deletes inactive flow versions to reduce metadata size.
- */
 export function FlowCleanup() {
     const { activeConnection } = useConnection();
 
@@ -39,7 +35,6 @@ export function FlowCleanup() {
         message: string;
     } | null>(null);
 
-    // Clear state on connection change
     useEffect(() => {
         setSelectedFlowId(null);
         setSelectedFlowName(null);
@@ -75,7 +70,7 @@ export function FlowCleanup() {
         const isConfirmed = await getPlatform().confirm(
             `Delete ${inactiveVersions.length} inactive flow version(s)?`
         );
-        // The org can change while the question is open
+        // LADR: The org can change while the question is open
         if (!isConfirmed || run.isStopped) return;
 
         setStatus({ type: 'loading', message: 'Deleting versions...' });

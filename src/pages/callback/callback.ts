@@ -1,4 +1,3 @@
-// OAuth Callback Handler
 // Supports the authorization code flow (via the proxy, or directly with Salesforce site
 // access) and the implicit flow (fallback when neither is available)
 
@@ -46,17 +45,14 @@ const hashAccessToken = hashParams.get('access_token');
 const hashInstanceUrl = hashParams.get('instance_url');
 const stateFromHash = hashParams.get('state');
 
-// Get state from whichever flow we're in
 const oauthState = stateFromQuery || stateFromHash;
 
 if (error) {
-    // OAuth error - escape to prevent XSS
+    // LADR: OAuth error - escape to prevent XSS
     statusEl.innerHTML = `<span class="error">Authorization denied: ${escapeHtml(explainAuthError(errorDescription || error))}</span>`;
 } else if (authCode) {
-    // Authorization code flow - exchange in the service worker
     handleCodeFlow(authCode, oauthState);
 } else if (hashAccessToken && hashInstanceUrl) {
-    // Implicit flow - store tokens directly
     handleImplicitFlow(hashAccessToken, hashInstanceUrl, oauthState);
 } else {
     statusEl.innerHTML =
@@ -82,7 +78,6 @@ async function handleCodeFlow(code: string, state: string | null): Promise<void>
     statusEl.innerText = 'Validating authorization...';
 
     try {
-        // Validate state before proceeding
         if (!state) {
             statusEl.innerHTML =
                 '<span class="error">Missing authorization state parameter.</span><br>Please try authorizing again.';
@@ -101,7 +96,6 @@ async function handleCodeFlow(code: string, state: string | null): Promise<void>
 
         const loginDomain = pendingAuth?.loginDomain || 'https://login.salesforce.com';
 
-        // Get clientId - use pending auth's custom clientId or fall back to default
         const clientId = pendingAuth?.clientId ?? (await getOAuthCredentials()).clientId;
 
         const response = (await chrome.runtime.sendMessage({
@@ -117,7 +111,7 @@ async function handleCodeFlow(code: string, state: string | null): Promise<void>
         })) as TokenExchangeResponse;
 
         if (response.success && response.instanceUrl && response.accessToken) {
-            // Derive loginDomain from instanceUrl if auto-detect was used (null loginDomain)
+            // LADR: Derive loginDomain from instanceUrl if auto-detect was used (null loginDomain)
             // The instanceUrl is the My Domain URL, which is what we want for future re-auths
             const savedLoginDomain =
                 pendingAuth?.loginDomain || deriveLoginDomain(response.instanceUrl);
@@ -146,9 +140,6 @@ async function handleCodeFlow(code: string, state: string | null): Promise<void>
     }
 }
 
-/**
- * Handle implicit flow - store tokens directly
- */
 async function handleImplicitFlow(
     accessToken: string,
     instanceUrl: string,
@@ -157,7 +148,6 @@ async function handleImplicitFlow(
     statusEl.innerText = 'Validating authorization...';
 
     try {
-        // Validate state before proceeding
         if (!state) {
             statusEl.innerHTML =
                 '<span class="error">Missing authorization state parameter.</span><br>Please try authorizing again.';
@@ -172,7 +162,7 @@ async function handleImplicitFlow(
             return;
         }
 
-        // Derive loginDomain from instanceUrl if auto-detect was used (null loginDomain)
+        // LADR: Derive loginDomain from instanceUrl if auto-detect was used (null loginDomain)
         // The instanceUrl is the My Domain URL, which is what we want for future re-auths
         const loginDomain = pendingAuth?.loginDomain || deriveLoginDomain(instanceUrl);
 
@@ -198,9 +188,7 @@ async function handleImplicitFlow(
 }
 
 /**
- * Derive login domain from instance URL
  * For My Domain orgs, the instanceUrl is the login URL
- * Falls back to standard login.salesforce.com
  */
 function deriveLoginDomain(instanceUrl: string): string {
     if (!instanceUrl) return 'https://login.salesforce.com';
@@ -222,7 +210,6 @@ function deriveLoginDomain(instanceUrl: string): string {
 }
 
 /**
- * Fetch username from Salesforce UserInfo endpoint
  * Returns username or null if fetch fails
  */
 async function fetchUsername(
@@ -231,7 +218,7 @@ async function fetchUsername(
     tokenType: TokenType
 ): Promise<string | null> {
     try {
-        // Uses smartFetch instead of salesforceRequest because the connection is not yet
+        // LADR: Uses smartFetch instead of salesforceRequest because the connection is not yet
         // stored — there is no active connection for salesforceRequest to authenticate against.
         // We must pass the access token manually here.
         const response = await smartFetch(`${instanceUrl}/services/oauth2/userinfo`, {
@@ -255,8 +242,6 @@ async function fetchUsername(
 }
 
 /**
- * Add a new connection or update existing one
- * @param data - Connection data
  * @param existingConnectionId - If re-authorizing, the connection ID to update
  */
 async function addOrUpdateConnection(
@@ -271,7 +256,6 @@ async function addOrUpdateConnection(
     existingConnectionId: string | null = null
 ): Promise<void> {
     if (existingConnectionId) {
-        // Re-authorizing existing connection - update it directly
         await updateConnection(existingConnectionId, {
             accessToken: data.accessToken,
             refreshToken: data.refreshToken,
@@ -281,14 +265,13 @@ async function addOrUpdateConnection(
             clientId: data.clientId,
         });
     } else {
-        // Check for existing connection by instanceUrl
         const existing = await findConnectionByInstance(data.instanceUrl);
 
         if (existing) {
-            // Update existing connection with new tokens, preserve clientId if not provided
             await updateConnection(existing.id, {
                 accessToken: data.accessToken,
-                // A new token type means a new key binding, so an old refresh token can't carry over
+                // LADR: A new token type means a new key binding, so an old refresh token can't
+                // carry over
                 refreshToken:
                     data.refreshToken ||
                     (data.tokenType === (existing.tokenType ?? 'Bearer')
@@ -300,21 +283,18 @@ async function addOrUpdateConnection(
                 clientId: data.clientId ?? existing.clientId,
             });
         } else {
-            // Fetch username for new connection
             const username = await fetchUsername(
                 data.instanceUrl,
                 data.accessToken,
                 data.tokenType
             );
 
-            // Add new connection with username
             const newConnection = await addConnection({
                 ...data,
                 username: username || undefined,
             });
 
-            // Set as active connection temporarily to make the API call work
-            // Set as active connection so user sees the newly connected org
+            // LADR: Set as active connection so user sees the newly connected org
             setActiveConnection(newConnection);
         }
     }

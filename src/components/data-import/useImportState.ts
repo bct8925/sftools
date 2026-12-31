@@ -1,12 +1,7 @@
-// Data Import state management with useReducer
 import { useReducer, useCallback } from 'react';
 import type { BulkIngestOperation, ColumnMapping, DataImportOutcome } from '../../types/salesforce';
 
-// ============================================================
-// State & Actions
-// ============================================================
-
-// rawText lives in a ref in DataImportTab — not in reducer state
+// LADR: rawText lives in a ref in DataImportTab — not in reducer state
 // (avoids copying 50–150 MB strings through React's reconciliation on every dispatch)
 export interface ImportCsvMeta {
     filename: string;
@@ -56,13 +51,8 @@ const initialState: ImportState = {
     error: null,
 };
 
-// ============================================================
-// Reducer
-// ============================================================
-
 const JOB_RESET = { jobPhase: 'idle' as const, jobResult: null, error: null };
 
-// Returns job-reset fields when in a terminal phase; no-op during 'idle'/'running'
 function maybeResetJob(state: ImportState) {
     return state.jobPhase === 'finished' || state.jobPhase === 'failed' ? JOB_RESET : {};
 }
@@ -70,7 +60,7 @@ function maybeResetJob(state: ImportState) {
 function importReducer(state: ImportState, action: ImportAction): ImportState {
     switch (action.type) {
         case 'SET_OPERATION':
-            // Clear mappings — eligible fields change with operation
+            // LADR: Clear mappings — eligible fields change with operation
             return {
                 ...state,
                 operation: action.operation,
@@ -80,7 +70,6 @@ function importReducer(state: ImportState, action: ImportAction): ImportState {
             };
 
         case 'SET_OBJECT':
-            // Clear mappings and CSV — field list will reload via useEffect
             return {
                 ...state,
                 objectName: action.objectName,
@@ -154,10 +143,6 @@ function importReducer(state: ImportState, action: ImportAction): ImportState {
             return { ...initialState };
     }
 }
-
-// ============================================================
-// Hook
-// ============================================================
 
 export function useImportState() {
     const [state, dispatch] = useReducer(importReducer, initialState);

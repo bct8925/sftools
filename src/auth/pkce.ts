@@ -1,4 +1,4 @@
-// PKCE (RFC 7636) for the OAuth authorization code flow
+// LADR: PKCE (RFC 7636) for the OAuth authorization code flow
 // Salesforce requires PKCE for connected apps. Each authorization attempt gets a fresh
 // random verifier; /authorize gets its S256 challenge and the token exchange sends the
 // verifier, so an intercepted authorization code can't be redeemed by anyone else.

@@ -1,4 +1,4 @@
-// Editor-agnostic completion types.
+// LADR: Editor-agnostic completion types.
 // Completion logic (SOQL, formula fields) produces these; the Monaco editor (Chrome)
 // and the VS Code extension each map them to their own completion item format.
 
@@ -52,7 +52,6 @@ export interface CompletionSource {
     /** Characters that open the suggestion list automatically */
     triggerCharacters: string[];
     /**
-     * Suggestions for the cursor position.
      * @param text - full editor text
      * @param offset - cursor offset into `text`
      */

@@ -1,5 +1,4 @@
-// Optional Salesforce host access
-// Without the proxy, the extension can't reach the OAuth token endpoint because of CORS.
+// LADR: Without the proxy, the extension can't reach the OAuth token endpoint because of CORS.
 // The user can grant optional host access to Salesforce sites once; requests from the
 // service worker to those hosts then skip CORS, so the code flow (PKCE, DPoP, refresh)
 // works without the proxy. The patterns must match optional_host_permissions in manifest.json.

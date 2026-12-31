@@ -1,4 +1,3 @@
-// Apex History - thin wrapper around ScriptHistory
 import { forwardRef } from 'react';
 import { ScriptHistory, type ScriptHistoryRef } from '../script-list/ScriptHistory';
 import { getPreview } from '../../lib/apex-utils';

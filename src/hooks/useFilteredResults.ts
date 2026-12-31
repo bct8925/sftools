@@ -1,9 +1,5 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 
-/**
- * Hook for managing filtered results with debounced input.
- * Provides filter state and handlers for text-based filtering.
- */
 export function useFilteredResults() {
     const [filterText, setFilterText] = useState('');
     const filterTimeoutRef = useRef<number | null>(null);

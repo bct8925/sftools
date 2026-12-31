@@ -1,5 +1,3 @@
-// Streaming Channels - Functions for discovering and publishing to streaming channels
-
 import type { QueryResult } from '../types/salesforce';
 import { API_VERSION } from './constants';
 import { ConnectionRun } from './connection-run';
@@ -19,7 +17,6 @@ interface PushTopic {
     IsActive: boolean;
 }
 
-// Standard Platform Events (commonly available)
 const STANDARD_EVENTS = [
     { name: 'BatchApexErrorEvent', label: 'Batch Apex Error Event' },
     { name: 'FlowExecutionErrorEvent', label: 'Flow Execution Error Event' },
@@ -43,10 +40,7 @@ export interface PublishEventResult {
     error: string | null;
 }
 
-/**
- * Get available Platform Event channels
- * Queries for custom Platform Events (entities ending in __e)
- */
+/** Queries for custom Platform Events (entities ending in __e) */
 export async function getEventChannels(): Promise<{ customEvents: EntityDefinition[] }> {
     const query = encodeURIComponent(
         "SELECT DeveloperName, QualifiedApiName, Label FROM EntityDefinition WHERE QualifiedApiName LIKE '%__e' AND IsCustomizable = true ORDER BY Label"
@@ -61,9 +55,6 @@ export async function getEventChannels(): Promise<{ customEvents: EntityDefiniti
     };
 }
 
-/**
- * Get active PushTopic channels
- */
 export async function getPushTopics(): Promise<PushTopic[]> {
     const query = encodeURIComponent(
         'SELECT Id, Name, Query, ApiVersion, IsActive FROM PushTopic WHERE IsActive = true ORDER BY Name'
@@ -76,9 +67,6 @@ export async function getPushTopics(): Promise<PushTopic[]> {
     return response.json?.records ?? [];
 }
 
-/**
- * Get all streaming channels (unified)
- */
 export async function getAllStreamingChannels(): Promise<StreamingChannels> {
     const [platformEvents, pushTopics] = await Promise.all([
         getEventChannels(),
@@ -93,9 +81,6 @@ export async function getAllStreamingChannels(): Promise<StreamingChannels> {
     };
 }
 
-/**
- * Publish a Platform Event
- */
 export async function publishPlatformEvent(
     eventType: string,
     payload: Record<string, unknown>

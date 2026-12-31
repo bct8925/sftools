@@ -183,7 +183,7 @@
     --font-mono: 'SF Mono', Monaco, Consolas, monospace;
 }
 
-/* --- VS Code, theme "System": sftools' colors follow the VS Code theme ---
+/* LADR: --- VS Code, theme "System": sftools' colors follow the VS Code theme ---
    Set by lib/theme.ts only inside VS Code. More specific than :root and
    [data-theme='dark'], so it wins over both. */
 :root[data-vscode-theme] {
@@ -233,7 +233,7 @@
 
     --font-mono: var(--vscode-editor-font-family, 'SF Mono', Monaco, Consolas, monospace);
 
-    /* Buttons take VS Code's own button colors, which every theme keeps readable.
+    /* LADR: Buttons take VS Code's own button colors, which every theme keeps readable.
        VS Code's secondary button is filled rather than outlined. */
     --button-brand-text: var(--vscode-button-foreground);
     --button-brand-border: var(--vscode-button-border, transparent);
@@ -253,7 +253,7 @@ html {
     overscroll-behavior: none;
 }
 
-/* Ensure hidden attribute always wins, even against display:flex in CSS modules */
+/* LADR: Ensure hidden attribute always wins, even against display:flex in CSS modules */
 [hidden] {
     display: none !important;
 }
@@ -271,7 +271,6 @@ body {
     -webkit-user-select: none;
 }
 
-/* --- Text Selection Rules --- */
 /* Re-enable text selection for functional elements */
 .input,
 .select,
@@ -303,14 +302,12 @@ code,
     -webkit-user-select: text;
 }
 
-/* --- Layout Shell --- */
 .app-container {
     display: flex;
     flex-direction: column;
     min-height: 100vh;
 }
 
-/* --- Tab Navigation --- */
 .tab-nav {
     display: flex;
     align-items: center;
@@ -351,7 +348,6 @@ code,
     max-width: 200px;
 }
 
-/* Responsive: smaller screens */
 @media (max-width: 480px) {
     .current-connection-display {
         max-width: 120px;
@@ -366,7 +362,6 @@ code,
     }
 }
 
-/* --- Content Area --- */
 .content-area {
     flex: 1;
     width: 100%;
@@ -394,7 +389,6 @@ code,
     }
 }
 
-/* --- Component Styles (From Reference) --- */
 .page-header {
     padding-bottom: 10px;
     margin-bottom: 20px;
@@ -452,7 +446,6 @@ code,
     overflow: visible;
 }
 
-/* Collapsible card title */
 .card-collapse-title {
     cursor: pointer;
     user-select: none;
@@ -462,7 +455,6 @@ code,
     color: var(--primary-color);
 }
 
-/* Collapsible card chevron button */
 .card-collapse-btn {
     display: flex;
     align-items: center;
@@ -578,7 +570,6 @@ code,
     margin-top: 10px;
 }
 
-/* --- Monaco Editor Containers --- */
 .monaco-container {
     height: 220px;
     border: 1px solid var(--border-color);
@@ -590,7 +581,6 @@ code,
     height: 300px;
 }
 
-/* Monaco resize handle */
 .monaco-resize-handle {
     position: absolute;
     bottom: 0;
@@ -612,7 +602,7 @@ code,
     opacity: 0.5;
 }
 
-/* Ensure Monaco hover widgets appear above other content */
+/* LADR: Ensure Monaco hover widgets appear above other content */
 .monaco-editor .monaco-hover {
     z-index: 1000 !important;
 }
@@ -632,7 +622,6 @@ code,
     color: var(--text-main);
 }
 
-/* --- Utility --- */
 .text-muted {
     color: var(--text-muted);
     font-size: 14px;
@@ -642,7 +631,6 @@ code,
     display: none !important;
 }
 
-/* --- Feature Gating --- */
 .mobile-nav-item.tab-disabled {
     opacity: 0.5;
     cursor: not-allowed;
@@ -706,7 +694,6 @@ code,
     background: var(--primary-hover);
 }
 
-/* --- Auth Expiration Overlay --- */
 .auth-expired-overlay {
     position: fixed;
     top: 0;
@@ -751,7 +738,6 @@ code,
     justify-content: center;
 }
 
-/* --- Auth Modal --- */
 .auth-modal-overlay {
     position: fixed;
     top: 0;
@@ -799,11 +785,6 @@ code,
     color: var(--text-muted);
 }
 
-/* ============================================
-   SHARED COMPONENT CLASSES
-   ============================================ */
-
-/* --- Modal Overlay --- */
 .modal-overlay {
     position: fixed;
     inset: 0;
@@ -840,7 +821,6 @@ code,
     margin-top: 15px;
 }
 
-/* --- Dropdown Menu --- */
 .dropdown-menu {
     position: absolute;
     top: 100%;
@@ -880,7 +860,6 @@ code,
     cursor: not-allowed;
 }
 
-/* --- Script List Pattern --- */
 .script-list {
     display: flex;
     flex-direction: column;
@@ -976,7 +955,6 @@ code,
     color: var(--indicator-loading);
 }
 
-/* --- Search Input --- */
 .search-input {
     width: 120px;
     min-width: 50px;
@@ -998,7 +976,6 @@ code,
     color: var(--text-muted);
 }
 
-/* --- Dropdown Tabs --- */
 .dropdown-tabs {
     display: flex;
     border-bottom: 1px solid var(--border-color);
@@ -1037,7 +1014,6 @@ code,
     max-height: 340px;
 }
 
-/* --- Standalone Page Header --- */
 .standalone-header {
     display: flex;
     align-items: center;
@@ -1072,7 +1048,6 @@ code,
     margin-left: 15px;
 }
 
-/* --- Status Indicator --- */
 .status-indicator {
     width: 10px;
     height: 10px;

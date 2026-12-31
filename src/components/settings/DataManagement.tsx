@@ -42,7 +42,7 @@ export function DataManagement() {
             const file = e.target.files?.[0];
             if (!file) return;
 
-            // Reset the input so the same file can be selected again
+            // LADR: Reset the input so the same file can be selected again
             e.target.value = '';
 
             setIsWorking(true);
@@ -50,7 +50,7 @@ export function DataManagement() {
             try {
                 const keyCount = await importData(file);
                 showStatus(`Imported ${keyCount} keys. Reloading...`, 'success');
-                // Reload after a brief delay so the user sees the success message
+                // LADR: Reload after a brief delay so the user sees the success message
                 setTimeout(() => getPlatform().reload(), 1000);
             } catch (err) {
                 showStatus(`Import failed: ${(err as Error).message}`, 'error');

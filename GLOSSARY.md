@@ -119,3 +119,8 @@ A log Salesforce writes while code runs in an **Org**.
 
 **Trace Flag**:
 A Salesforce setting that turns on **Debug Logs** for one user for a limited time.
+
+### Project records
+
+**LADR**:
+Short for "lite ADR". A code comment that starts with `LADR:` and gives the reason for a choice in the code next to it, or says what breaks without it. A choice that shapes the whole project gets a full decision record (ADR) instead.

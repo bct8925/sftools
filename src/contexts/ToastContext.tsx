@@ -28,7 +28,6 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     const show = useCallback((message: string, type: StatusType): string => {
         const id = String(++nextId);
         const autoClose = type !== 'loading';
-        // Prepend so newest toast appears at top
         setToasts(prev => [{ id, message, type, autoClose }, ...prev]);
         return id;
     }, []);

@@ -1,11 +1,7 @@
-// Salesforce REST API request wrapper
-
 import { triggerAuthExpired } from '../auth/auth';
 import { ConnectionRun } from './connection-run';
 import type { FetchResponse } from './fetch';
 import { isCorsError, showCorsErrorModal } from './cors-detection';
-
-// --- Types ---
 
 interface SalesforceRequestOptions {
     method?: string;
@@ -15,7 +11,7 @@ interface SalesforceRequestOptions {
     responseType?: 'json' | 'text';
     /** The run this request is a step of. A request on its own is a run of one. */
     run?: ConnectionRun;
-    /** Return a successful answer even if the run stopped meanwhile, to learn what to undo */
+    /** LADR: Return a successful answer even if the run stopped meanwhile, to learn what to undo */
     keepLateAnswer?: boolean;
 }
 
@@ -28,11 +24,6 @@ interface SalesforceErrorResponse {
     message?: string;
 }
 
-/**
- * Make an authenticated Salesforce REST API request
- * Handles URL building, headers, and error parsing
- * Uses proxy if available, falls back to extension fetch
- */
 export async function salesforceRequest<T = unknown>(
     endpoint: string,
     options: SalesforceRequestOptions = {}
@@ -49,7 +40,6 @@ export async function salesforceRequest<T = unknown>(
     });
 
     if (!response.success && response.status !== 404) {
-        // Check for CORS errors first
         if (isCorsError(response)) {
             showCorsErrorModal();
             throw new Error(
@@ -57,9 +47,8 @@ export async function salesforceRequest<T = unknown>(
             );
         }
 
-        // Check for 401 Unauthorized (session expired)
         if (response.status === 401 && !response.authExpired) {
-            // Trigger auth expiration flow (proxy requests don't set authExpired flag)
+            // LADR: Trigger auth expiration flow (proxy requests don't set authExpired flag)
             triggerAuthExpired(run.connectionId || undefined, 'Session expired');
         }
         run.assertActive();

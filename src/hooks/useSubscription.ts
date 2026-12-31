@@ -42,7 +42,7 @@ interface Attempt {
 const STREAM_MESSAGE_TYPES = ['streamEvent', 'streamError', 'streamEnd'];
 
 function sendUnsubscribe(subscriptionId: string): void {
-    // The host may have dropped it already, so a failure here needs no action
+    // LADR: The host may have dropped it already, so a failure here needs no action
     getPlatform()
         .sendMessage({ type: 'unsubscribe', subscriptionId })
         .catch(() => {});
@@ -163,10 +163,10 @@ export function useSubscription(handlers: SubscriptionHandlers) {
         [close, drop, handleMessage]
     );
 
-    // Order matters: on unmount this closes first, so the proxy cleanup below stays quiet
+    // LADR: Order matters: on unmount this closes first, so the proxy cleanup below stays quiet
     useEffect(() => close, [activeConnection?.id, close]);
 
-    // A cleanup, so it runs before a Tool's own effects can close the Subscription silently
+    // LADR: A cleanup, so it runs before a Tool's own effects can close the Subscription silently
     useEffect(() => {
         if (!isProxyConnected) {
             return;

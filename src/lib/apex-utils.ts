@@ -1,20 +1,12 @@
-/**
- * Utility functions for Apex tab operations
- */
-
 import type { ApexExecutionResult } from '../types/salesforce';
 
 /**
- * Gets a preview of code for display in history/favorites
- * Returns whitespace-collapsed full text; CSS line-clamp handles visual overflow
+ * LADR: Returns whitespace-collapsed full text; CSS line-clamp handles visual overflow
  */
 export function getPreview(code: string): string {
     return code.replace(/\s+/g, ' ').trim() || 'Empty script';
 }
 
-/**
- * Formats execution result and debug log for output display
- */
 export function formatOutput(result: ApexExecutionResult, debugLog: string | null): string {
     const lines: string[] = [];
 
@@ -48,9 +40,6 @@ export function formatOutput(result: ApexExecutionResult, debugLog: string | nul
     return lines.join('\n');
 }
 
-/**
- * Filters output lines by search term (case-insensitive)
- */
 export function filterLines(lines: string[], filter: string): string[] {
     if (!filter) {
         return lines;

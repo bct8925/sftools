@@ -1,5 +1,3 @@
-/* Search box component styles */
-
 .searchBox {
     position: relative;
 }
@@ -38,7 +36,6 @@
 }
 
 .results {
-    /* Container for items */
 }
 
 .item {

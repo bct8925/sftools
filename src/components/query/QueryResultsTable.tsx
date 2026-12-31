@@ -1,4 +1,3 @@
-// Query Results Table - Data table with inline editing and subquery support
 import { useState, useCallback, useMemo, useEffect, useRef, Fragment } from 'react';
 import type { SObject, FieldDescribe } from '../../types/salesforce';
 import { flattenColumnMetadata, type QueryColumn } from '../../lib/column-utils';
@@ -7,44 +6,29 @@ import { parseFieldValue } from '../../lib/value-utils';
 import styles from './QueryTab.module.css';
 
 interface QueryResultsTableProps {
-    /** Records to display */
     records: SObject[];
-    /** Column definitions */
     columns: QueryColumn[];
-    /** Object name for record links */
     objectName: string | null;
-    /** Field metadata for editing */
     fieldDescribe: Record<string, FieldDescribe> | null;
-    /** Map of modified records and their changed fields */
     modifiedRecords: Map<string, Record<string, unknown>>;
-    /** Whether edit mode is active */
     isEditMode: boolean;
     /** Whether edit fields are shown but locked, keeping unsaved values visible */
     isReadOnly: boolean;
-    /** Called when a field value changes */
     onFieldChange: (
         recordId: string,
         fieldName: string,
         value: unknown,
         originalValue: unknown
     ) => void;
-    /** Filter text for row visibility */
     filterText: string;
-    /** Instance URL for opening records in org */
     instanceUrl?: string;
-    /** Whether row selection checkboxes are shown */
     selectionEnabled: boolean;
-    /** Set of selected record IDs */
     selectedRecords: Set<string>;
-    /** Called to toggle selection of a single record */
     onToggleSelection: (recordId: string) => void;
     /** Called to select all (with IDs) or deselect all (with empty array) visible records */
     onToggleSelectAll: (recordIds: string[]) => void;
 }
 
-/**
- * Results table component with inline editing and subquery expansion.
- */
 export function QueryResultsTable({
     records,
     columns,
@@ -61,13 +45,10 @@ export function QueryResultsTable({
     onToggleSelection,
     onToggleSelectAll,
 }: QueryResultsTableProps) {
-    // Track expanded subquery rows
     const [expandedSubqueries, setExpandedSubqueries] = useState<Set<string>>(new Set());
 
-    // Ref for the select-all checkbox (to set indeterminate state)
     const selectAllRef = useRef<HTMLInputElement>(null);
 
-    // Filter records based on filterText
     const filteredRecords = useMemo(() => {
         if (!filterText.trim()) {
             return records;
@@ -85,7 +66,6 @@ export function QueryResultsTable({
         });
     }, [records, columns, filterText]);
 
-    // Visible record IDs (only records with real IDs, for selection)
     const visibleIds = useMemo(
         () => filteredRecords.filter(r => r.Id != null).map(r => String(r.Id)),
         [filteredRecords]
@@ -99,7 +79,7 @@ export function QueryResultsTable({
     const allVisibleSelected = visibleIds.length > 0 && selectedVisibleCount === visibleIds.length;
     const someVisibleSelected = selectedVisibleCount > 0 && !allVisibleSelected;
 
-    // Set indeterminate state imperatively (React doesn't support it as a prop)
+    // LADR: Set indeterminate state imperatively (React doesn't support it as a prop)
     useEffect(() => {
         if (selectAllRef.current) {
             selectAllRef.current.indeterminate = someVisibleSelected;
@@ -114,7 +94,6 @@ export function QueryResultsTable({
         }
     }, [allVisibleSelected, someVisibleSelected, visibleIds, onToggleSelectAll]);
 
-    // Toggle subquery expansion
     const toggleSubquery = useCallback((rowId: string, colPath: string) => {
         const key = `${rowId}:${colPath}`;
         setExpandedSubqueries(prev => {
@@ -128,7 +107,6 @@ export function QueryResultsTable({
         });
     }, []);
 
-    // Check if a field is editable
     const isFieldEditable = useCallback(
         (fieldPath: string): boolean => {
             if (fieldPath.includes('.')) return false;
@@ -139,7 +117,6 @@ export function QueryResultsTable({
         [fieldDescribe]
     );
 
-    // Handle field input change
     const handleInputChange = useCallback(
         (
             recordId: string,
@@ -162,7 +139,6 @@ export function QueryResultsTable({
         [fieldDescribe, onFieldChange]
     );
 
-    // Render ID cell with link
     const renderIdCell = (value: string, objName: string) => {
         if (instanceUrl) {
             const href = `${instanceUrl}/${encodeURIComponent(value)}`;
@@ -186,7 +162,6 @@ export function QueryResultsTable({
         return <span title={value}>{value}</span>;
     };
 
-    // Render editable cell
     const renderEditableCell = (
         value: unknown,
         col: QueryColumn,
@@ -245,7 +220,6 @@ export function QueryResultsTable({
         );
     };
 
-    // Render subquery cell
     const renderSubqueryCell = (value: unknown, col: QueryColumn, recordId: string) => {
         const subquery = value as { records?: SObject[]; totalSize?: number } | null;
 
@@ -269,7 +243,6 @@ export function QueryResultsTable({
         );
     };
 
-    // Render subquery detail row
     const renderSubqueryDetailRow = (parentRecord: SObject, col: QueryColumn, colSpan: number) => {
         const key = `${parentRecord.Id}:${col.path}`;
         if (!expandedSubqueries.has(key)) return null;
@@ -279,7 +252,6 @@ export function QueryResultsTable({
         } | null;
         if (!subqueryData?.records) return null;
 
-        // Get subquery columns
         let subColumns: QueryColumn[];
         if (col.subqueryColumns && col.subqueryColumns.length > 0) {
             subColumns = flattenColumnMetadata(col.subqueryColumns);
@@ -326,7 +298,6 @@ export function QueryResultsTable({
         );
     };
 
-    // Render a single cell
     const renderCell = (
         record: SObject,
         col: QueryColumn,
@@ -337,7 +308,6 @@ export function QueryResultsTable({
         const modifiedValue = modifiedFields?.[col.path];
         const isModified = modifiedValue !== undefined;
 
-        // Subquery cell
         if (col.isSubquery) {
             return (
                 <td key={col.path} className={styles.subqueryCell}>
@@ -346,12 +316,10 @@ export function QueryResultsTable({
             );
         }
 
-        // ID cell with link
         if (col.path === 'Id' && value && objectName) {
             return <td key={col.path}>{renderIdCell(String(value), objectName)}</td>;
         }
 
-        // Editable cell
         if (isEditMode && isFieldEditable(col.path)) {
             return (
                 <td
@@ -364,7 +332,6 @@ export function QueryResultsTable({
             );
         }
 
-        // Read-only cell
         const formatted = formatCellValue(value, col);
         return (
             <td key={col.path} title={formatted}>
@@ -427,7 +394,6 @@ export function QueryResultsTable({
                                     renderCell(record, col, recordId, modifiedFields)
                                 )}
                             </tr>
-                            {/* Render expanded subquery rows */}
                             {subqueryColumns.map(col =>
                                 renderSubqueryDetailRow(record, col, totalColCount)
                             )}

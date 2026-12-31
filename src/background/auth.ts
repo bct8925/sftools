@@ -1,6 +1,3 @@
-// Backend Auth Module for sftools Chrome Extension
-// Handles OAuth token exchange and refresh in the service worker
-
 import { changeConnection } from '../auth/connection-store';
 import { getOAuthCredentials } from '../auth/oauth-credentials';
 import type { SalesforceConnection, TokenType } from '../types/salesforce';
@@ -78,7 +75,7 @@ export async function canReachTokenEndpoint(
 }
 
 /**
- * True when a direct request to the token endpoint gets any answer. Granted site access can
+ * LADR: True when a direct request to the token endpoint gets any answer. Granted site access can
  * still be blocked (an admin runtime_blocked_hosts policy), and the fetch then throws, so
  * sign-in checks this before choosing the direct route over the Legacy one.
  */
@@ -106,12 +103,13 @@ async function sendTokenRequest(
         })) as ProxyRestResponse;
     }
 
-    // Direct from the service worker: needs granted host access to skip CORS
+    // LADR: Direct from the service worker: needs granted host access to skip CORS
     let response: Response;
     try {
         response = await fetch(tokenUrl, { method: 'POST', headers, body });
     } catch {
-        // Granted site access can still be blocked, e.g. by an admin runtime_blocked_hosts policy
+        // LADR: Granted site access can still be blocked, e.g. by an admin runtime_blocked_hosts
+        // policy
         throw new Error(DIRECT_BLOCKED);
     }
     const responseHeaders: Record<string, string> = {};
@@ -159,7 +157,7 @@ async function postTokenRequest(
             try {
                 headers.DPoP = await createDpopProof({ method: 'POST', url: tokenUrl });
             } catch (error) {
-                // Without a key the server issues a Bearer token, which still works unless
+                // LADR: Without a key the server issues a Bearer token, which still works unless
                 // the connected app requires DPoP
                 console.warn('DPoP proof unavailable, requesting a Bearer token:', error);
             }
@@ -190,9 +188,7 @@ function parseTokenError(response: ProxyRestResponse, fallback: string): string 
 }
 
 /**
- * Exchange authorization code for tokens via proxy
  * Returns token data for the callback page to handle storage
- * @param codeVerifier - PKCE code verifier for the code challenge sent to /authorize
  * @param useDpop - request DPoP-bound tokens (default); false for a Bearer session
  * @param proxyOnly - Legacy session: only through the proxy, never directly
  */
@@ -252,14 +248,14 @@ export async function exchangeCodeForTokens(
     }
 }
 
-// Track refresh promises per connection to prevent concurrent refreshes
+// LADR: Track refresh promises per connection to prevent concurrent refreshes
 const refreshPromises = new Map<string, Promise<TokenRefreshResult>>();
 
 // Access token each connection had before its last refresh
 const replacedAccessTokens = new Map<string, string>();
 
 /**
- * True when the token is one a refresh already replaced for this connection,
+ * LADR: True when the token is one a refresh already replaced for this connection,
  * so a request that failed with it should retry with the stored token instead of
  * refreshing again (which would reuse a rotated refresh token)
  */
@@ -281,9 +277,7 @@ function isSignedInSince(saved: SalesforceConnection, usedRefreshToken: string):
 }
 
 /**
- * Refresh the access token for a specific connection.
- * Uses mutex pattern per connection to prevent concurrent refreshes.
- * Routes through proxy to bypass CORS.
+ * LADR: Uses mutex pattern per connection to prevent concurrent refreshes.
  *
  * Salesforce refresh token rotation makes each refresh token single-use: reusing an old
  * one revokes every token for the connection. So the refresh reads the newest refresh
@@ -297,7 +291,6 @@ export function refreshAccessToken(connection: SalesforceConnection): Promise<To
         return Promise.resolve({ success: false, error: 'No connection provided' });
     }
 
-    // Check for existing refresh in progress for this connection
     if (refreshPromises.has(connection.id)) {
         return refreshPromises.get(connection.id)!;
     }
@@ -310,17 +303,16 @@ export function refreshAccessToken(connection: SalesforceConnection): Promise<To
             }
 
             const loginDomain = current.loginDomain || 'https://login.salesforce.com';
-            // Legacy sessions keep the pre-DPoP behavior: refresh only through the proxy
+            // LADR: Legacy sessions keep the pre-DPoP behavior: refresh only through the proxy
             const proxyOnly = current.sessionType === 'Legacy';
             if (!(await canReachTokenEndpoint(loginDomain, proxyOnly))) {
                 return { success: false, error: proxyOnly ? NO_PROXY_ROUTE : NO_TOKEN_ROUTE };
             }
 
             const tokenUrl = `${loginDomain}/services/oauth2/token`;
-            // Use connection's clientId if set, otherwise fall back to default
             const { clientId } = await getOAuthCredentials(connection.id);
 
-            // Refresh keeps the connection's binding: a DPoP-bound refresh token needs a
+            // LADR: Refresh keeps the connection's binding: a DPoP-bound refresh token needs a
             // proof, and a Bearer one gets none, so a Bearer session never turns into DPoP
             const response = await postTokenRequest(
                 tokenUrl,
@@ -334,7 +326,7 @@ export function refreshAccessToken(connection: SalesforceConnection): Promise<To
 
             const usedRefreshToken = current.refreshToken;
             if (!response.success) {
-                // A sign-in can revoke the old token, so the failure no longer matters
+                // LADR: A sign-in can revoke the old token, so the failure no longer matters
                 const signedIn = await getStoredConnection(connection.id);
                 if (signedIn && isSignedInSince(signedIn, usedRefreshToken)) {
                     return {
@@ -380,7 +372,6 @@ export function refreshAccessToken(connection: SalesforceConnection): Promise<To
 }
 
 /**
- * Update a specific connection's access token in storage
  * @param refresh - rotated refresh token and token type from a refresh response, if any, and
  *   the refresh token it used: nothing is saved over a sign-in that replaced that one
  * @returns the Connection as saved, or null when it was removed
@@ -405,9 +396,6 @@ export function updateConnectionToken(
     });
 }
 
-/**
- * Clear all auth tokens from storage and broadcast expiration
- */
 export async function clearAuthTokens(): Promise<void> {
     await chrome.storage.local.remove([
         'accessToken',

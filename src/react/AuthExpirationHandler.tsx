@@ -7,25 +7,19 @@ import { getPlatform } from '../platform';
 import type { SalesforceConnection } from '../types/salesforce';
 import styles from './AuthExpirationHandler.module.css';
 
-/**
- * Handles auth expiration events by showing a modal with options to
- * re-authorize, delete the connection, or dismiss.
- */
 export function AuthExpirationHandler() {
     const { setActiveConnection, removeConnection } = useConnection();
     const [isOpen, setIsOpen] = useState(false);
     const [expiredConnection, setExpiredConnection] = useState<SalesforceConnection | null>(null);
     const isOpenRef = useRef(false);
 
-    // Keep ref in sync with state
     useEffect(() => {
         isOpenRef.current = isOpen;
     }, [isOpen]);
 
     useEffect(() => {
-        // Register auth expiration callback once
         onAuthExpired(async expiredConnectionId => {
-            // Prevent duplicate modals using ref (no dependency on isOpen)
+            // LADR: Prevent duplicate modals using ref (no dependency on isOpen)
             if (isOpenRef.current) return;
 
             const connections = await loadConnections();
@@ -66,7 +60,7 @@ export function AuthExpirationHandler() {
     }, []);
 
     const connectionLabel = expiredConnection?.label || 'Unknown';
-    // VS Code connections belong to the sf CLI; sftools can't delete them
+    // LADR: VS Code connections belong to the sf CLI; sftools can't delete them
     const canDelete = getPlatform().capabilities.manageConnections;
 
     return (

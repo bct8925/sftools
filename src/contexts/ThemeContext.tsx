@@ -22,7 +22,6 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
     const theme = useSyncExternalStore(onThemeChange, getTheme);
     const effectiveTheme = useSyncExternalStore(onThemeChange, getEffectiveTheme);
 
-    // Memoize context value to prevent unnecessary re-renders
     const value = useMemo<ThemeContextType>(
         () => ({ theme, effectiveTheme, setTheme }),
         [theme, effectiveTheme]

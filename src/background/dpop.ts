@@ -1,4 +1,4 @@
-// OAuth 2.0 DPoP (RFC 9449) for the service worker
+// LADR: OAuth 2.0 DPoP (RFC 9449) for the service worker
 // Salesforce requires a proof-of-possession control for connected apps. DPoP binds the
 // access and refresh tokens to a key pair held by the extension, so a copied token is
 // useless without the private key. The key is generated once per install with WebCrypto,
@@ -22,8 +22,6 @@ export interface DpopKeyStore {
     load(): Promise<CryptoKeyPair | null>;
     save(keyPair: CryptoKeyPair): Promise<void>;
 }
-
-// --- Key storage ---
 
 function openDb(): Promise<IDBDatabase> {
     return new Promise((resolve, reject) => {
@@ -98,8 +96,6 @@ function getKey(): Promise<DpopKey> {
     return keyPromise;
 }
 
-// --- Proof creation ---
-
 function base64Url(bytes: ArrayBuffer | Uint8Array): string {
     const array = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     let binary = '';
@@ -122,7 +118,7 @@ export function dpopTargetUri(url: string): string {
 }
 
 /**
- * JWK SHA-256 thumbprint (RFC 7638) of the DPoP public key. Sent as dpop_jkt on
+ * LADR: JWK SHA-256 thumbprint (RFC 7638) of the DPoP public key. Sent as dpop_jkt on
  * /authorize to bind the authorization code to this key (RFC 9449 section 10);
  * Salesforce requires it when the app requires DPoP.
  */
@@ -162,7 +158,7 @@ export async function createDpopProof({
     if (accessToken) payload.ath = await sha256Base64Url(accessToken);
 
     const signingInput = `${base64UrlJson(header)}.${base64UrlJson(payload)}`;
-    // WebCrypto ECDSA returns r||s, which is already the JWS ES256 signature format
+    // LADR: WebCrypto ECDSA returns r||s, which is already the JWS ES256 signature format
     const signature = await crypto.subtle.sign(
         SIGN_ALGORITHM,
         keyPair.privateKey,
@@ -201,8 +197,6 @@ export function handleDpopNonce(
     return challenge.includes('use_dpop_nonce') || (body ?? '').includes('use_dpop_nonce');
 }
 
-// --- Authorization headers ---
-
 function getAuthorization(headers: Record<string, string>): [string, string] | null {
     const key = Object.keys(headers).find(k => k.toLowerCase() === 'authorization');
     return key ? [key, headers[key]] : null;
@@ -230,7 +224,6 @@ export async function withDpopProof(
     return { ...headers, DPoP: proof };
 }
 
-/** Normalize a token_type from a token response */
 export function normalizeTokenType(tokenType: string | undefined): 'Bearer' | 'DPoP' {
     return tokenType?.toLowerCase() === 'dpop' ? 'DPoP' : 'Bearer';
 }

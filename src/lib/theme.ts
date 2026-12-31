@@ -1,13 +1,10 @@
-// Theme management utility
 import { storage } from '../platform';
-// Applies theme on page load and listens for changes
 
 export type Theme = 'light' | 'dark' | 'system';
 export type EffectiveTheme = 'light' | 'dark';
 
 const THEME_KEY = 'theme';
 
-// In-memory cache of current theme
 let currentTheme: Theme = 'system';
 let currentEffectiveTheme: EffectiveTheme = 'light';
 
@@ -71,9 +68,6 @@ export function onThemeChange(listener: () => void): () => void {
     return () => themeListeners.delete(listener);
 }
 
-/**
- * Get the current theme setting
- */
 export function getTheme(): Theme {
     return currentTheme;
 }
@@ -85,21 +79,16 @@ export function getEffectiveTheme(): EffectiveTheme {
     return currentEffectiveTheme;
 }
 
-/**
- * Set and persist the theme
- */
 export async function setTheme(theme: Theme): Promise<void> {
     await storage.set({ [THEME_KEY]: theme });
     applyTheme(theme);
 }
 
 export async function initTheme(): Promise<void> {
-    // Apply theme immediately from storage
     const result = await storage.get([THEME_KEY]);
     const theme = (result[THEME_KEY] as Theme) || 'system';
     applyTheme(theme);
 
-    // Listen for system theme changes when in system mode
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
     mediaQuery.addEventListener('change', async () => {
         const current = await storage.get([THEME_KEY]);

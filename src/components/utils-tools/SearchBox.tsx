@@ -10,27 +10,16 @@ export interface SearchBoxRenderData {
 }
 
 interface SearchBoxProps {
-    /** Function to search for items based on search term */
     searchFn: (term: string) => Promise<unknown[]>;
-    /** Function to render search result data */
     renderFn?: (item: unknown) => SearchBoxRenderData;
-    /** Label text for the input */
     label?: string;
-    /** Placeholder text for the input */
     placeholder?: string;
-    /** Callback when an item is selected */
     onSelect?: (item: unknown) => void;
     className?: string;
-    /** data-testid for the input element */
     inputTestId?: string;
-    /** data-testid for the dropdown container */
     dropdownTestId?: string;
 }
 
-/**
- * Reusable search box component with dropdown results.
- * Provides debounced search with customizable result rendering.
- */
 export function SearchBox({
     searchFn,
     renderFn,
@@ -48,7 +37,6 @@ export function SearchBox({
     const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const containerRef = useRef<HTMLDivElement>(null);
 
-    // Default render function
     const defaultRender = useCallback((item: unknown): SearchBoxRenderData => {
         const obj = item as Record<string, unknown>;
         return {
@@ -60,7 +48,6 @@ export function SearchBox({
 
     const renderResult = renderFn || defaultRender;
 
-    // Close dropdown when clicking outside
     useEffect(() => {
         const handleClickOutside = (e: MouseEvent) => {
             if (containerRef.current && !containerRef.current.contains(e.target as Node)) {

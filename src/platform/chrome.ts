@@ -1,5 +1,4 @@
-// Chrome extension implementation of the platform layer.
-// Every call reads the `chrome` global at call time so test mocks installed
+// LADR: Every call reads the `chrome` global at call time so test mocks installed
 // after import still apply.
 
 import type { HostMessage, StorageChanges } from './protocol';
@@ -29,8 +28,7 @@ const storage: PlatformStorage = {
 };
 
 /**
- * Trigger a browser download of text content.
- * Runs synchronously so callers that don't await still download immediately.
+ * LADR: Runs synchronously so callers that don't await still download immediately.
  */
 function downloadText(filename: string, content: string, mimeType: string): void {
     const blob = new Blob([content], { type: mimeType });

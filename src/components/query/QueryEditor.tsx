@@ -1,4 +1,3 @@
-// Query Editor - code editor with SOQL autocomplete
 import { useRef, useCallback, useEffect, forwardRef, useImperativeHandle } from 'react';
 import { CodeEditor, type CodeEditorRef } from '../code-editor/CodeEditor';
 import {
@@ -17,24 +16,15 @@ export interface QueryEditorRef {
 interface QueryEditorProps {
     /** Initial value for the editor */
     value?: string;
-    /** Called when content changes */
     onChange?: (value: string) => void;
     /** Called on Ctrl/Cmd+Enter */
     onExecute?: () => void;
-    /** Show/hide line numbers */
     lineNumbers?: 'on' | 'off';
-    /** Enable word wrap */
     wordWrap?: 'on' | 'off';
-    /** Enable SOQL autocomplete suggestions */
     autocomplete?: 'on' | 'off';
-    /** Additional CSS class */
     className?: string;
 }
 
-/**
- * SOQL Query Editor with autocomplete support.
- * Wraps CodeEditor with SOQL-specific autocomplete configuration.
- */
 export const QueryEditor = forwardRef<QueryEditorRef, QueryEditorProps>(
     (
         { value, onChange, onExecute, lineNumbers, wordWrap, autocomplete = 'on', className },
@@ -42,7 +32,6 @@ export const QueryEditor = forwardRef<QueryEditorRef, QueryEditorProps>(
     ) => {
         const editorRef = useRef<CodeEditorRef>(null);
 
-        // Initialize SOQL autocomplete on mount and react to setting changes
         useEffect(() => {
             if (autocomplete === 'on') {
                 activateSOQLAutocomplete();
@@ -51,7 +40,6 @@ export const QueryEditor = forwardRef<QueryEditorRef, QueryEditorProps>(
             }
         }, [autocomplete]);
 
-        // Expose imperative methods
         useImperativeHandle(ref, () => ({
             getValue: () => editorRef.current?.getValue() ?? '',
             setValue: (val: string) => editorRef.current?.setValue(val),
@@ -89,7 +77,6 @@ export const QueryEditor = forwardRef<QueryEditorRef, QueryEditorProps>(
 
 QueryEditor.displayName = 'QueryEditor';
 
-// Export function to clear autocomplete state on connection change
 export function clearQueryAutocompleteState(): void {
     clearAutocompleteState();
 }

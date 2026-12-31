@@ -1,4 +1,3 @@
-// Shared Favorite Modal Component
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { Modal } from '../modal/Modal';
 import styles from './ScriptList.module.css';
@@ -13,9 +12,6 @@ interface FavoriteModalProps {
     testIdPrefix?: string;
 }
 
-/**
- * Modal for adding an item to favorites with a custom label.
- */
 export function FavoriteModal({
     isOpen,
     defaultLabel,
@@ -27,7 +23,6 @@ export function FavoriteModal({
     const [label, setLabel] = useState(defaultLabel);
     const inputRef = useRef<HTMLInputElement>(null);
 
-    // Reset label when modal opens with new default
     useEffect(() => {
         if (isOpen) {
             setLabel(defaultLabel);

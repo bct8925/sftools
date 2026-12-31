@@ -1,20 +1,10 @@
-/**
- * Pure utility functions extracted from background.js
- * These functions have no side effects and can be unit tested
- */
-
 import type { SalesforceConnection } from '../types/salesforce';
-
-// --- Types ---
 
 export interface LightningUrlResult {
     objectType: string;
     recordId: string;
 }
 
-/**
- * Parse Lightning record page URL to extract objectType and recordId
- */
 export function parseLightningUrl(url: string): LightningUrlResult | null {
     // Match Lightning record page URLs: /lightning/r/{SObjectType}/{RecordId}/view
     const regex = /\/lightning\/r\/([^/]+)\/([a-zA-Z0-9]{15,18})\/view/;
@@ -22,13 +12,8 @@ export function parseLightningUrl(url: string): LightningUrlResult | null {
     return match ? { objectType: match[1], recordId: match[2] } : null;
 }
 
-/**
- * Extract org-specific identifier from Salesforce hostname
- * Handles various domain formats (sandbox, scratch, trailhead, etc.)
- */
 export function extractOrgIdentifier(hostname: string): string | null {
-    // Extract org-specific part from Salesforce domain formats
-    // Order matters - more specific patterns first
+    // LADR: Order matters - more specific patterns first
     const patterns = [
         // Developer Edition orgs (e.g., orgname.develop.my.salesforce.com)
         /^([^.]+)\.develop\.lightning\.force\.com$/,
@@ -59,10 +44,6 @@ export function extractOrgIdentifier(hostname: string): string | null {
     return null;
 }
 
-/**
- * Find connection matching a Salesforce domain
- * Matches by exact hostname or org identifier
- */
 export function findConnectionByDomain(
     connections: SalesforceConnection[],
     domain: string
@@ -71,7 +52,6 @@ export function findConnectionByDomain(
         return null;
     }
 
-    // Extract hostname if full URL provided
     let targetHostname: string;
     try {
         targetHostname = domain.includes('://') ? new URL(domain).hostname : domain;
@@ -85,12 +65,11 @@ export function findConnectionByDomain(
         try {
             const connHostname = new URL(connection.instanceUrl).hostname;
 
-            // Direct hostname match
             if (targetHostname === connHostname) {
                 return connection;
             }
 
-            // Match by org identifier (handles lightning vs my.salesforce domain differences)
+            // LADR: Match by org identifier (handles lightning vs my.salesforce domain differences)
             const connOrgId = extractOrgIdentifier(connHostname);
             if (targetOrgId && connOrgId && targetOrgId === connOrgId) {
                 return connection;

@@ -1,4 +1,3 @@
-// VS Code webview implementation of the platform layer.
 // Talks to the extension host (vscode/src) over postMessage using ./protocol.
 
 import {
@@ -38,7 +37,6 @@ interface PendingRequest {
 }
 
 /**
- * Create the VS Code platform.
  * @param api - the object returned by acquireVsCodeApi() (can only be acquired once)
  * @param target - where host messages arrive (window in a webview)
  * @param bootstrap - launch data injected by the host

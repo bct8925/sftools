@@ -3,7 +3,6 @@ import { Modal } from '../components/modal/Modal';
 import styles from './CorsErrorHandler.module.css';
 
 /**
- * Handles CORS error events by showing a modal with configuration instructions.
  * Listens for 'show-cors-error' custom events dispatched by the fetch layer.
  */
 export function CorsErrorHandler() {

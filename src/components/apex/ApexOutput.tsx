@@ -7,22 +7,16 @@ import styles from './ApexTab.module.css';
 interface ApexOutputProps {
     output: string;
     className?: string;
-    /** Whether the debug log panel is collapsed (controlled by parent) */
     isCollapsed: boolean;
-    /** Called to toggle the collapsed state */
     onToggleCollapse: () => void;
 }
 
-/**
- * Debug Log output with search/filter functionality
- * Displays execution results and debug logs with line filtering
- */
 export function ApexOutput({ output, className, isCollapsed, onToggleCollapse }: ApexOutputProps) {
     const [searchText, setSearchText] = useState('');
     const editorRef = useRef<CodeEditorRef>(null);
     const filterTimeoutRef = useRef<number | null>(null);
 
-    // Apply filter with debouncing for performance on large logs
+    // LADR: Apply filter with debouncing for performance on large logs
     const applyFilter = useCallback(() => {
         if (!editorRef.current) return;
 
@@ -35,7 +29,6 @@ export function ApexOutput({ output, className, isCollapsed, onToggleCollapse }:
         editorRef.current.setValue(result);
     }, [output, searchText]);
 
-    // Debounce filter application
     useEffect(() => {
         if (filterTimeoutRef.current !== null) {
             clearTimeout(filterTimeoutRef.current);

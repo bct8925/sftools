@@ -1,14 +1,9 @@
-// Requests from a page to Salesforce
-
 import { getActiveConnectionId, triggerAuthExpired } from '../auth/auth';
 import { debugInfo } from '../lib/debug';
 import { buildMaybeSentMessage } from '../lib/maybe-sent';
 import { getPlatform } from '../platform';
 
-// Test extension ID used by headless test mode
 const TEST_EXTENSION_ID = 'test-extension-id';
-
-// --- Types ---
 
 export interface FetchOptions {
     method?: string;
@@ -25,13 +20,10 @@ export interface FetchResponse {
     authExpired?: boolean;
     connectionId?: string;
     headers?: Record<string, string>;
-    /** The proxy got the request but gave no answer from Salesforce: never send it again */
+    /** LADR: The proxy got the request but gave no answer from Salesforce: never send it again */
     maybeSent?: boolean;
 }
 
-/**
- * Helper to handle auth expiration from background responses
- */
 function handleAuthExpired(response: FetchResponse, connectionId: string | null): FetchResponse {
     if (response.authExpired) {
         triggerAuthExpired(response.connectionId || connectionId || undefined);
@@ -48,7 +40,6 @@ function isExtensionContext(): boolean {
     if (typeof chrome === 'undefined' || !chrome.runtime) {
         return false;
     }
-    // The mock sets id to TEST_EXTENSION_ID
     return chrome.runtime.id !== TEST_EXTENSION_ID;
 }
 
@@ -92,11 +83,10 @@ async function directFetch(url: string, options: FetchOptions = {}): Promise<Fet
 export async function smartFetch(
     url: string,
     options: FetchOptions = {},
-    // The caller already built the URL and token, so keep their connection: the user can
+    // LADR: The caller already built the URL and token, so keep their connection: the user can
     // switch orgs while the request waits
     connectionId: string | null = getActiveConnectionId()
 ): Promise<FetchResponse> {
-    // In headless test mode, use direct fetch
     if (!isExtensionContext()) {
         return directFetch(url, options);
     }
@@ -110,7 +100,7 @@ export async function smartFetch(
         });
         return handleAuthExpired(response, connectionId);
     } catch (error) {
-        // In VS Code a rejection is the host's own error. In Chrome the request may have
+        // LADR: In VS Code a rejection is the host's own error. In Chrome the request may have
         // reached the service worker, and left it, before the channel failed
         if (getPlatform().kind === 'vscode') throw error;
 

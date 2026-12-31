@@ -15,9 +15,6 @@ interface FieldRowProps {
     onPreviewClick: (field: FieldDescribe, value: unknown) => void;
 }
 
-/**
- * Single field row with label, API name, type, editable value input, and preview.
- */
 export const FieldRow = memo(function FieldRow({
     field,
     value,
@@ -153,7 +150,7 @@ function renderPreview(
         const url = `record.html?objectType=${encodeURIComponent(relatedType)}&recordId=${encodeURIComponent(recordId)}&connectionId=${encodeURIComponent(connId)}`;
 
         const handleClick = (e: MouseEvent<HTMLAnchorElement>) => {
-            // VS Code webviews can't open relative links; ask the host for a new panel
+            // LADR: VS Code webviews can't open relative links; ask the host for a new panel
             if (getPlatform().kind !== 'vscode') return;
             e.preventDefault();
             getPlatform().openRecord({
@@ -170,7 +167,6 @@ function renderPreview(
         );
     }
 
-    // Format preview text for display
     const previewText = getPreviewText(value, field, record, nameFieldMap);
     return <span title={previewText}>{previewHtml}</span>;
 }

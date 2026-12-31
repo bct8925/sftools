@@ -1,4 +1,3 @@
-// Adapts editor-agnostic CompletionSources to Monaco completion providers.
 import type { CompletionKind, CompletionSource, CompletionSuggestion } from '../../lib/completion';
 import { monaco } from './MonacoEditor';
 
@@ -44,8 +43,6 @@ function rangeFromOffsets(
 }
 
 /**
- * Build a Monaco completion provider from a CompletionSource.
- * @param source - completion logic
  * @param appliesTo - optional filter so a provider only answers for one editor's model
  */
 export function createMonacoCompletionProvider(
@@ -79,7 +76,6 @@ export function createMonacoCompletionProvider(
     };
 }
 
-/** Register a CompletionSource for a Monaco language. Returns the disposable. */
 export function registerMonacoCompletionSource(
     language: string,
     source: CompletionSource,

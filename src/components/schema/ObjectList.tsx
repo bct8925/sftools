@@ -14,9 +14,6 @@ interface ObjectListProps {
     onRefresh: () => void;
 }
 
-/**
- * Searchable list of SObjects with filtering and selection.
- */
 export function ObjectList({
     objects,
     selectedObjectName,
@@ -30,7 +27,7 @@ export function ObjectList({
     const panelRef = useRef<HTMLDivElement>(null);
     const prevSelectedRef = useRef<string | null>(null);
 
-    // Suppress transition when opening fields panel (instant open, animated close)
+    // LADR: Suppress transition when opening fields panel (instant open, animated close)
     useLayoutEffect(() => {
         const wasOpen = prevSelectedRef.current !== null;
         const isOpen = selectedObjectName !== null;
@@ -46,18 +43,15 @@ export function ObjectList({
         }
     }, [selectedObjectName]);
 
-    // Filter objects based on search term
     const filteredObjects = useMemo(
         () => filterObjects(objects, searchTerm),
         [objects, searchTerm]
     );
 
-    // Handle search input
     const handleSearchChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
         setSearchTerm(e.target.value);
     }, []);
 
-    // Handle object selection
     const handleObjectClick = useCallback(
         (objectName: string) => {
             const selection = window.getSelection();
@@ -67,14 +61,12 @@ export function ObjectList({
         [onSelect]
     );
 
-    // Count display text
     const countText = useMemo(() => {
         const total = objects.length;
         const filtered = filteredObjects.length;
         return filtered === total ? `${total} objects` : `${filtered} of ${total} objects`;
     }, [objects.length, filteredObjects.length]);
 
-    // Scroll to selected object when it changes
     useEffect(() => {
         if (selectedObjectName && listRef.current) {
             const selectedElement = listRef.current.querySelector(
@@ -155,10 +147,6 @@ export function ObjectList({
     );
 }
 
-/**
- * Public method to scroll to and select an object.
- * Call this when navigating from a reference field link.
- */
 export function scrollToObject(listRef: React.RefObject<HTMLDivElement>, objectName: string): void {
     if (listRef.current) {
         const element = listRef.current.querySelector(`[data-object-name="${objectName}"]`);

@@ -1,7 +1,7 @@
 /**
  * Tests for losing the Active Connection without the user switching (issue #201)
  *
- * Test IDs: CR-U-001 through CR-U-011
+ * Test IDs: CR-U-001 through CR-U-012
  * - CR-U-001: A removal in another window disconnects and says so, with no sign-in prompt
  * - CR-U-002: An open sign-in prompt closes when its Connection is removed elsewhere
  * - CR-U-003: A removal in another window doesn't switch org over unsaved edits
@@ -13,6 +13,7 @@
  * - CR-U-009: Removing the Active Connection in this window doesn't pick another
  * - CR-U-010: The first Connection added is picked
  * - CR-U-011: Re-authorize signs in to the expired Connection
+ * - CR-U-012: The page and its requests share one Active Connection
  */
 
 import { createElement } from 'react';
@@ -269,5 +270,17 @@ describe('Losing the Active Connection', () => {
             'DPoP'
         );
         expect(screen.queryByText('Authorization Lost')).toBeNull();
+    });
+
+    it('CR-U-012: shows the Active Connection that requests use, wherever it was set', async () => {
+        // Setup
+        await openPage();
+
+        // Test
+        act(() => setActiveConnection(scratch));
+
+        // Asserts
+        expect(context.activeConnection).toBe(scratch);
+        expect(getAccessToken()).toBe(scratch.accessToken);
     });
 });

@@ -33,6 +33,8 @@ import {
     findConnectionByInstance,
     onAuthExpired,
     onActiveConnectionRemoved,
+    getActiveConnection,
+    subscribeToActiveConnection,
     triggerAuthExpired,
     setPendingAuth,
     validateOAuthState,
@@ -889,6 +891,27 @@ describe('auth', () => {
 
             expect(getAccessToken()).toBe('new-refreshed-token');
             expect(getInstanceUrl()).toBe('https://updated.salesforce.com');
+        });
+
+        it('tells subscribers about every change until they unsubscribe', async () => {
+            // Setup
+            const connection = createMockConnection({ id: 'active-conn' });
+            const seenTokens: (string | undefined)[] = [];
+            const unsubscribe = subscribeToActiveConnection(() =>
+                seenTokens.push(getActiveConnection()?.accessToken)
+            );
+
+            // Test
+            setActiveConnection(connection);
+            await chrome.storage.local.set({
+                connections: [{ ...connection, accessToken: 'refreshed' }],
+            });
+            await chrome.storage.local.set({ connections: [] });
+            unsubscribe();
+            setActiveConnection(connection);
+
+            // Asserts
+            expect(seenTokens).toEqual([connection.accessToken, 'refreshed', undefined]);
         });
 
         it('disconnects and reports it when the active connection is removed', async () => {

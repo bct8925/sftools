@@ -6,6 +6,7 @@ import {
     useCallback,
     useMemo,
     useRef,
+    useSyncExternalStore,
     type ReactNode,
 } from 'react';
 import type { SalesforceConnection } from '../types/salesforce';
@@ -17,7 +18,9 @@ import {
     addConnection as addConn,
     updateConnection as updateConn,
     removeConnection as removeConn,
+    getActiveConnection,
     getActiveConnectionId,
+    subscribeToActiveConnection,
     isAuthenticated as checkAuth,
     type ConnectionData,
 } from '../auth/auth';
@@ -69,18 +72,16 @@ interface ConnectionProviderProps {
 
 export function ConnectionProvider({ children, fixedConnectionId }: ConnectionProviderProps) {
     const [connections, setConnections] = useState<SalesforceConnection[]>([]);
-    const [activeConnection, setActiveConnectionState] = useState<SalesforceConnection | null>(
-        null
-    );
+    const activeConnection = useSyncExternalStore(subscribeToActiveConnection, getActiveConnection);
     const [isLoading, setIsLoading] = useState(true);
     const hadConnections = useRef(false);
 
-    // Refresh connections from storage and sync active connection state
+    // Refresh connections from storage and choose the active one when this page needs one.
+    // auth.ts owns the active connection and takes over saved changes to it by itself.
     const refreshConnections = useCallback(async () => {
         const conns = await loadConnections();
         setConnections(conns);
 
-        // Sync active connection with current module state
         const activeId = getActiveConnectionId();
         const wantedId = fixedConnectionId === undefined ? activeId : fixedConnectionId;
         let active = conns.find(c => c.id === wantedId) || null;
@@ -95,8 +96,6 @@ export function ConnectionProvider({ children, fixedConnectionId }: ConnectionPr
             setActiveConn(active);
         }
         hadConnections.current = conns.length > 0;
-
-        setActiveConnectionState(active);
     }, [fixedConnectionId]);
 
     // Initial load
@@ -127,7 +126,6 @@ export function ConnectionProvider({ children, fixedConnectionId }: ConnectionPr
         if (mustAsk && !(await confirmLeavingUnsavedChanges(tools))) return;
 
         setActiveConn(conn);
-        setActiveConnectionState(conn);
         // Update lastUsedAt timestamp when switching connections
         if (conn) {
             await updateConn(conn.id, {});

@@ -1,6 +1,6 @@
-// REST API History - thin wrapper around ScriptHistory
 import { forwardRef } from 'react';
 import { ScriptHistory, type ScriptHistoryRef } from '../script-list/ScriptHistory';
+import { REST_API_HISTORY } from '../../lib/history-manager';
 import styles from './RestApiTab.module.css';
 
 export type RestApiHistoryRef = ScriptHistoryRef;
@@ -33,8 +33,7 @@ export const RestApiHistory = forwardRef<RestApiHistoryRef, RestApiHistoryProps>
     ({ onLoadRequest }, ref) => (
         <ScriptHistory
             ref={ref}
-            storageKeys={{ history: 'restApiHistory', favorites: 'restApiFavorites' }}
-            contentProperty="request"
+            {...REST_API_HISTORY}
             getContent={item => item.request as string}
             getPreview={getPreview}
             emptyHistoryMessage={

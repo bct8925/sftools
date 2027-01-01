@@ -13,6 +13,7 @@ background/
 ├── background.ts       # Main message router and handlers
 ├── auth.ts            # OAuth token exchange and refresh (PKCE verifier, rotation)
 ├── dpop.ts            # DPoP proofs (RFC 9449), per-install ES256 key in IndexedDB
+├── proxy-route.ts     # Proxy first, and when a request may go directly instead
 ├── native-messaging.ts # Chrome Native Messaging to proxy
 └── debug.ts           # Debug logging utilities
 ```
@@ -48,7 +49,6 @@ type BackgroundRequest =
   | CheckProxyConnectionRequest
   | GetProxyInfoRequest
   | TokenExchangeRequest
-  | ProxyFetchRequest
   | SubscribeRequest
   | UnsubscribeRequest
   | GetTopicRequest
@@ -59,10 +59,9 @@ const handlers: Record<string, (request: BackgroundRequest) => Promise<ProxyResp
   fetch: handleFetch,
   connectProxy: () => connectNative(),
   disconnectProxy: () => { disconnectNative(); return Promise.resolve({ success: true }); },
-  checkProxyConnection: () => Promise.resolve({ success: true, ...getProxyInfo() }),
-  getProxyInfo: () => Promise.resolve({ success: true, ...getProxyInfo() }),
+  checkProxyConnection: async () => { await startupRoutable; return { success: true, ...getProxyInfo() }; },
+  getProxyInfo: async () => { await startupConnect; return { success: true, ...getProxyInfo() }; },
   tokenExchange: handleTokenExchange,
-  proxyFetch: proxyRequired(handleProxyFetch),
   subscribe: proxyRequired(handleSubscribe),
   unsubscribe: proxyRequired(handleUnsubscribe),
   getTopic: proxyRequired(handleGetTopic),
@@ -86,7 +85,18 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 - `proxyRequired` wrapper for handlers that need proxy connection
 - Automatic 401 handling with token refresh
 - Context menu setup for "View/Edit Record"
-- Auto-connect to proxy on startup (if enabled)
+- Auto-connect to proxy on startup (if enabled); `getProxyInfo` waits for it, so a page that wakes the service worker gets the final answer
+
+#### Request Routing
+
+The `fetch`, `tokenExchange` and `checkProxyConnection` handlers first wait for the auto-connect, up to one shared limit of 2 seconds from the service worker's start. Each `fetch` send then goes through `sendThroughProxy` (`proxy-route.ts`), and directly only when:
+
+- the proxy is not connected, or never got the request (anything but a `MaybeSentError`)
+- the proxy never connected to Salesforce (`notSent`). The proxy stays connected, and is skipped for that origin for 30 seconds
+
+Any other failure may have reached Salesforce (`maybeSent`), so nothing sends it again. The CORS probe applies only to the direct route.
+
+Token requests use the same `sendThroughProxy`, in `sendTokenRequest` (`auth.ts`), but may go directly only for a DPoP or Bearer session with site access. Legacy sessions, and sessions without site access, use the proxy or fail. Site access is checked first because a direct request without it can still reach Salesforce and use up the single-use code or refresh token, while CORS hides the answer.
 
 ### auth.ts - OAuth Token Management
 
@@ -109,8 +119,9 @@ refreshAccessToken(
 // Update stored token after refresh
 updateConnectionToken(
   connectionId: string,
-  accessToken: string
-): Promise<void>
+  accessToken: string,
+  refresh?: { refreshToken?: string; tokenType?: TokenType; usedRefreshToken?: string }
+): Promise<SalesforceConnection | null>
 
 // Clear all auth tokens
 clearAuthTokens(): Promise<void>
@@ -118,7 +129,7 @@ clearAuthTokens(): Promise<void>
 
 **Key Features:**
 - Mutex pattern to prevent concurrent refresh attempts per connection
-- Routes through proxy to bypass CORS
+- Goes through the proxy, or directly with site access when the proxy never sent the request
 - Handles both exchange and refresh flows
 
 ### native-messaging.ts - Proxy Communication
@@ -143,7 +154,9 @@ getProxyInfo(): { connected: boolean; httpPort: number | null; hasSecret: boolea
 ```
 
 **Key Features:**
-- Request-response pattern with IDs and timeouts
+- Request-response pattern with IDs and timeouts: 30 s, or 4 minutes for requests to Salesforce (`SALESFORCE_TIMEOUT_MS`), which stay under Chrome's 5-minute limit for one request
+- Once a message is posted to the port, every failure (timeout, disconnect, unreadable response, REST answer with no HTTP status) is `maybeSent` (`src/lib/maybe-sent.ts`): it may have reached Salesforce, so nothing sends it again, and the service worker does not fall back to the direct route. Fall back only when the request was never handed over, or the proxy answered `notSent: true` (it never connected to Salesforce, so sending directly is safe)
+- Every status change is sent to all pages as a `proxyStatus` message, including an unexpected disconnect
 - Streaming event forwarding (`streamEvent`, `streamError`, `streamEnd`)
 - Large payload handling via HTTP server
 - Automatic reconnection handling
@@ -163,11 +176,8 @@ debugInfo(...args: unknown[]): void
 ### Fetch Requests
 
 ```typescript
-// Direct fetch (bypasses CORS via extension)
+// Request to Salesforce; the service worker picks the route
 { type: 'fetch', url: string, options: RequestInit, connectionId?: string }
-
-// Proxy fetch (routes through local proxy)
-{ type: 'proxyFetch', url: string, method: string, headers: object, body?: string, connectionId?: string }
 ```
 
 ### Proxy Connection
@@ -184,6 +194,9 @@ debugInfo(...args: unknown[]): void
 
 // Get full proxy info
 { type: 'getProxyInfo' }
+
+// Sent by the service worker to every page when the status changes
+{ type: 'proxyStatus', connected: boolean, httpPort: number | null, version: string | null }
 ```
 
 ### OAuth
@@ -271,8 +284,8 @@ The service worker automatically handles 401 responses:
 ### DPoP and refresh token rotation
 
 - Token requests (`exchangeCodeForTokens`, `refreshAccessToken`) go through the proxy, or directly when the user granted Salesforce host access (`canReachTokenEndpoint`). Legacy sessions (`sessionType: 'Legacy'`) use the proxy only (`proxyOnly`). A direct request that Chrome blocks despite granted access (e.g. admin `runtime_blocked_hosts`) fails with an error pointing to the proxy or Legacy. They send a `DPoP` proof; a `use_dpop_nonce` answer is retried once with the server nonce. `token_type` from the response is stored on the connection as `tokenType`.
-- `fetch` and `proxyFetch` wrap their request function in `withDpop`: a request with `Authorization: DPoP <token>` gets a fresh proof (with `ath`), and a 401 `use_dpop_nonce` challenge is retried once. Bearer requests are untouched.
-- Refresh tokens are single-use (rotation). `refreshAccessToken` reads the newest refresh token from storage and saves the rotated tokens inside the mutex. `handle401WithRefresh` retries with the stored token when the failed request used a token a refresh already replaced (`isReplacedAccessToken`), instead of refreshing again.
+- `fetch` wraps its request function (both routes) in `withDpop`: a request with `Authorization: DPoP <token>` gets a fresh proof (with `ath`), and a 401 `use_dpop_nonce` challenge is retried once. Bearer requests are untouched.
+- Refresh tokens are single-use (rotation). `refreshAccessToken` reads the newest refresh token from storage and saves the rotated tokens inside the mutex. `handle401WithRefresh` retries with the stored token when the failed request used a token a refresh already replaced (`isReplacedAccessToken`), instead of refreshing again. A sign-in saved while a refresh is in flight wins: the refresh saves nothing over it and returns its tokens.
 
 ### Expired sessions that look like CORS errors
 

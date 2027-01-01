@@ -63,7 +63,13 @@ beforeAll(async () => {
         );
     }
 
-    baseUrl = process.env.VITE_BASE_URL || 'http://localhost:5174';
+    // No default: a guessed port could be another run's server, serving another branch's code
+    if (!process.env.VITE_BASE_URL) {
+        throw new Error(
+            'VITE_BASE_URL not set. Is globalSetup configured in vitest.config.browser.ts?'
+        );
+    }
+    baseUrl = process.env.VITE_BASE_URL;
 
     // Connect to the shared browser server
     browser = await chromium.connect(wsEndpoint);

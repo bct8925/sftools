@@ -1,4 +1,4 @@
-// Custom Monaco Editor import with only the languages we need
+// LADR: Custom Monaco Editor import with only the languages we need
 // This avoids importing all 80+ languages from editor.main.js
 /* eslint-disable import/order -- Grouped by functionality with comments for clarity */
 
@@ -42,7 +42,6 @@ import 'monaco-editor/esm/vs/basic-languages/javascript/javascript.contribution.
 // Codicons CSS for icons
 import 'monaco-editor/esm/vs/base/browser/ui/codicons/codicon/codicon.css';
 
-// Configure Monaco to use inline workers
 if (!self.MonacoEnvironment) {
     self.MonacoEnvironment = {
         getWorker: function (_, label) {

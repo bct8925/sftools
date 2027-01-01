@@ -116,13 +116,23 @@ function ConnectionManager() {
 }
 ```
 
+### Confirming a Switch
+
+`setActiveConnection(conn)` first asks the user when a Tool holds unsaved changes (`useUnsavedChanges`), and does nothing if they cancel. `null` and removal disconnect the page without asking, so a Tool that keeps data from a Connection must still refuse to write it to another one.
+
 ### Connection Auto-Selection
 
 `refreshConnections()` centralizes all initialization and auto-selection logic:
 - Loads connections from Chrome storage
 - If an active connection ID is stored, selects it
-- If no active connection, auto-selects the most recently used connection
+- When the page had no connections before, picks the default org (VS Code) or the most recently used connection
+- After the active connection is removed, stays disconnected until the user picks one (ADR 0020)
+- With `fixedConnectionId` (the Record Viewer), uses that connection or none
 - Handles both initial load and cross-tab sync scenarios
+
+### Session Check on Open
+
+After the connections load, `ConnectionProvider` makes one request to validate the session. The service worker picks its route, so the page does not wait for the proxy status. See [Request Routing](../background/CLAUDE.md#request-routing).
 
 ### Storage Sync
 
@@ -211,20 +221,18 @@ function ThemeToggle() {
 
 ### System Theme Detection
 
-ThemeContext listens for system preference changes:
+`lib/theme.ts` owns the theme and every listener that can change it (storage, system preference, VS Code). ThemeContext only subscribes to it, so don't add listeners here:
 
 ```typescript
-useEffect(() => {
-  const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-  const handleChange = () => updateEffectiveTheme();
-  mediaQuery.addEventListener('change', handleChange);
-  return () => mediaQuery.removeEventListener('change', handleChange);
-}, []);
+const theme = useSyncExternalStore(onThemeChange, getTheme);
+const effectiveTheme = useSyncExternalStore(onThemeChange, getEffectiveTheme);
 ```
+
+The page entry point must call `initTheme()`; the provider doesn't.
 
 ## ProxyContext
 
-Manages connection to the native messaging proxy for streaming.
+Manages connection to the native messaging proxy for streaming. It shows the status and turns streaming features on; it does not route requests. It looks the status up when the page opens, then follows the service worker's `proxyStatus` messages, so every open page shows the same thing.
 
 ### Interface
 

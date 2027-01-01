@@ -1,7 +1,8 @@
-// VS Code webview implementation of the platform layer.
 // Talks to the extension host (vscode/src) over postMessage using ./protocol.
 
 import {
+    ALERT,
+    CONFIRM,
     isHostToWebviewEnvelope,
     OPEN_EXTERNAL,
     OPEN_FEATURE,
@@ -10,6 +11,7 @@ import {
     SAVE_FILE,
     STORAGE_GET,
     STORAGE_REMOVE,
+    STORAGE_REPLACE,
     STORAGE_SET,
     type HostMessage,
     type StorageChanges,
@@ -30,13 +32,15 @@ declare global {
     }
 }
 
+/** LADR: A retry means another panel saved in between, so running out means something is broken */
+const MAX_CHANGE_ATTEMPTS = 50;
+
 interface PendingRequest {
     resolve: (value: unknown) => void;
     reject: (error: Error) => void;
 }
 
 /**
- * Create the VS Code platform.
  * @param api - the object returned by acquireVsCodeApi() (can only be acquired once)
  * @param target - where host messages arrive (window in a webview)
  * @param bootstrap - launch data injected by the host
@@ -86,6 +90,10 @@ export function createVsCodePlatform(
         });
     }
 
+    async function getItems(keys: string[] | null): Promise<StorageItems> {
+        return (await sendMessage<StorageItems>({ type: STORAGE_GET, keys })) ?? {};
+    }
+
     return {
         kind: 'vscode',
         capabilities: {
@@ -96,10 +104,7 @@ export function createVsCodePlatform(
         },
         storage: {
             async get(keys?: string | string[] | null): Promise<StorageItems> {
-                const keyList = keys == null ? null : Array.isArray(keys) ? keys : [keys];
-                return (
-                    (await sendMessage<StorageItems>({ type: STORAGE_GET, keys: keyList })) ?? {}
-                );
+                return getItems(keys == null ? null : Array.isArray(keys) ? keys : [keys]);
             },
             async set(items: StorageItems): Promise<void> {
                 await sendMessage({ type: STORAGE_SET, items });
@@ -109,6 +114,24 @@ export function createVsCodePlatform(
                     type: STORAGE_REMOVE,
                     keys: Array.isArray(keys) ? keys : [keys],
                 });
+            },
+            // LADR: Webviews can have different origins, which don't share Web Locks. So the host
+            // saves only when nothing changed since the read, and a refused save starts over.
+            async change(keys, change): Promise<StorageItems> {
+                for (let attempt = 0; attempt < MAX_CHANGE_ATTEMPTS; attempt++) {
+                    const expected = await getItems(keys);
+                    const items = change(expected);
+                    if (!items) return expected;
+
+                    const saved = await sendMessage<boolean>({
+                        type: STORAGE_REPLACE,
+                        keys,
+                        expected,
+                        items,
+                    });
+                    if (saved) return { ...expected, ...items };
+                }
+                throw new Error(`Could not save ${keys.join(', ')}: it kept changing`);
             },
             onChanged(listener: (changes: StorageChanges) => void): () => void {
                 storageListeners.add(listener);
@@ -135,6 +158,12 @@ export function createVsCodePlatform(
         },
         async saveFile(filename: string, content: string, mimeType: string): Promise<void> {
             await sendMessage({ type: SAVE_FILE, filename, content, mimeType });
+        },
+        alert(message: string): void {
+            fireAndForget({ type: ALERT, message });
+        },
+        confirm(message: string): Promise<boolean> {
+            return sendMessage<boolean>({ type: CONFIRM, message });
         },
         getLaunchParams(): URLSearchParams {
             return new URLSearchParams(bootstrap?.launchParams ?? '');

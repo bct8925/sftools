@@ -112,7 +112,8 @@ describe('bulk-query', () => {
             expect(salesforceRequest).toHaveBeenCalledTimes(2);
             expect(salesforceRequest).toHaveBeenNthCalledWith(
                 1,
-                expect.stringContaining('/resultPages')
+                expect.stringContaining('/resultPages'),
+                { run: expect.anything() }
             );
             expect(salesforceRequest).toHaveBeenNthCalledWith(
                 2,
@@ -155,7 +156,8 @@ describe('bulk-query', () => {
                 2,
                 expect.stringContaining(
                     '/services/data/v62.0/jobs/query/job-123/resultPages?locator=next1'
-                )
+                ),
+                { run: expect.anything() }
             );
         });
 
@@ -168,11 +170,9 @@ describe('bulk-query', () => {
             expect(salesforceRequest).toHaveBeenCalledTimes(1);
         });
 
-        it('throws when response has unexpected shape (e.g. 404)', async () => {
-            // salesforceRequest passes through 404 responses without throwing,
-            // so the JSON body may be an error object without resultChunks
+        it('throws when response has unexpected shape', async () => {
             vi.mocked(salesforceRequest).mockResolvedValueOnce({
-                json: [{ errorCode: 'NOT_FOUND', message: 'Resource does not exist' }],
+                json: { done: true },
             });
 
             await expect(getBulkQueryResults('job-123')).rejects.toThrow(

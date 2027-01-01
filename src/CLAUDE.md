@@ -72,7 +72,7 @@ src/
 ├── api/                  # Salesforce API operations (8 TS files)
 │   ├── salesforce.ts     # API operations (executeQuery, executeApex, etc.)
 │   ├── salesforce-request.ts # Request wrapper with error handling
-│   ├── fetch.ts          # Smart routing (proxy/extension)
+│   ├── fetch.ts          # Requests to Salesforce
 │   ├── bulk-query.ts     # Bulk query export
 │   ├── debug-logs.ts     # Debug log operations
 │   ├── streaming.ts      # Streaming API

@@ -8,9 +8,10 @@ import { useConnection } from '../../contexts/ConnectionContext';
 import { useToast } from '../../contexts/ToastContext';
 import { executeAnonymousApex } from '../../api/salesforce';
 import { formatOutput } from '../../lib/apex-utils';
+import { APEX_HISTORY, getMostRecentContent } from '../../lib/history-manager';
 import type { ApexExecutionResult } from '../../types/salesforce';
 import styles from './ApexTab.module.css';
-import { storage } from '../../platform';
+import { getPlatform, storage } from '../../platform';
 
 const DEFAULT_CODE = `// Enter your Apex code here
 System.debug('Hello from Anonymous Apex!');
@@ -21,9 +22,6 @@ for (Account acc : accounts) {
     System.debug('Account: ' + acc.Name);
 }`;
 
-/**
- * Anonymous Apex execution tab with history, favorites, and debug logging
- */
 export function ApexTab() {
     const { isAuthenticated } = useConnection();
     const codeEditorRef = useRef<CodeEditorRef>(null);
@@ -34,53 +32,23 @@ export function ApexTab() {
     const [initialCode, setInitialCode] = useState<string | null>(null);
     const [isApexCollapsed, setIsApexCollapsed] = useState(false);
     const handleToggleApex = useCallback(() => setIsApexCollapsed(prev => !prev), []);
-    // Debug log starts collapsed for a cleaner view; it auto-expands on execution.
+    // LADR: Debug log starts collapsed for a cleaner view; it auto-expands on execution.
     const [isOutputCollapsed, setIsOutputCollapsed] = useState(true);
     const handleToggleOutput = useCallback(() => setIsOutputCollapsed(prev => !prev), []);
     const toast = useToast();
     const toastIdRef = useRef<string | null>(null);
 
-    // Editor display settings
     const [lineNumbers, setLineNumbers] = useState<'on' | 'off'>('on');
     const [wordWrap, setWordWrap] = useState<'on' | 'off'>('on');
     const [debug, setDebug] = useState(false);
     const editorSettingsLoadedRef = useRef(false);
 
-    // Load last Apex code from history or favorites on mount (whichever is more recent)
     useEffect(() => {
-        storage.get(['apexHistory', 'apexFavorites']).then(data => {
-            const history = data.apexHistory as
-                | Array<{ code: string; timestamp: number }>
-                | undefined;
-            const favorites = data.apexFavorites as
-                | Array<{ code: string; timestamp: number }>
-                | undefined;
-
-            // Find most recent from both arrays
-            const lastHistory = history?.[0];
-            const lastFavorite = favorites?.reduce(
-                (latest, fav) => (!latest || fav.timestamp > latest.timestamp ? fav : latest),
-                undefined as (typeof favorites)[0] | undefined
-            );
-
-            let lastCode: string | undefined;
-            if (lastHistory && lastFavorite) {
-                lastCode =
-                    lastHistory.timestamp > lastFavorite.timestamp
-                        ? lastHistory.code
-                        : lastFavorite.code;
-            } else if (lastHistory) {
-                lastCode = lastHistory.code;
-            } else if (lastFavorite) {
-                lastCode = lastFavorite.code;
-            }
-
-            // Set resolved initial code (use DEFAULT_CODE if no history)
+        getMostRecentContent(APEX_HISTORY).then(lastCode => {
             setInitialCode(lastCode ?? DEFAULT_CODE);
         });
     }, []);
 
-    // Load editor settings on mount
     useEffect(() => {
         storage.get('apexEditorSettings').then(data => {
             const settings = data.apexEditorSettings as
@@ -93,13 +61,11 @@ export function ApexTab() {
         });
     }, []);
 
-    // Persist editor settings when they change
     useEffect(() => {
         if (!editorSettingsLoadedRef.current) return;
         storage.set({ apexEditorSettings: { lineNumbers, wordWrap, debug } });
     }, [lineNumbers, wordWrap, debug]);
 
-    // Set editor markers for compile/runtime errors
     const setEditorMarkers = useCallback((result: ApexExecutionResult) => {
         const editor = codeEditorRef.current;
         if (!editor) return;
@@ -125,7 +91,6 @@ export function ApexTab() {
         editor.setMarkers(markers);
     }, []);
 
-    // Execute Apex code
     const handleExecute = useCallback(async () => {
         const apexCode = codeEditorRef.current?.getValue().trim() || '';
 
@@ -135,18 +100,15 @@ export function ApexTab() {
         }
 
         if (!isAuthenticated) {
-            alert('Not authenticated. Please authorize via the connection selector.');
+            getPlatform().alert('Not authenticated. Please authorize via the connection selector.');
             return;
         }
 
-        // Clear previous markers
         codeEditorRef.current?.clearMarkers();
 
         setIsExecuting(true);
-        // Reveal the debug log so output/progress is visible while executing
         setIsOutputCollapsed(false);
 
-        // Dismiss any previous toast before starting
         if (toastIdRef.current) {
             toast.dismiss(toastIdRef.current);
             toastIdRef.current = null;
@@ -178,7 +140,6 @@ export function ApexTab() {
 
             setOutput(formatOutput(result.execution, result.debugLog));
 
-            // Save to history after successful execution
             await historyRef.current?.saveToHistory(apexCode);
         } catch (error) {
             toast.update(id, 'Error', 'error');
@@ -190,7 +151,6 @@ export function ApexTab() {
         }
     }, [isAuthenticated, toast, setEditorMarkers, debug]);
 
-    // Toggle editor settings
     const handleLineNumbersChange = useCallback((checked: boolean) => {
         setLineNumbers(checked ? 'on' : 'off');
     }, []);
@@ -203,7 +163,6 @@ export function ApexTab() {
         setDebug(checked);
     }, []);
 
-    // Load script from history/favorites
     const handleLoadScript = useCallback((code: string) => {
         codeEditorRef.current?.setValue(code);
     }, []);
@@ -227,7 +186,6 @@ export function ApexTab() {
 
     return (
         <div className={styles.apexTab} data-testid="apex-tab">
-            {/* Editor card grows to fill when the debug log is collapsed */}
             <div
                 className={`card ${isOutputCollapsed && !isApexCollapsed ? styles.editorCardExpanded : ''}`}
             >

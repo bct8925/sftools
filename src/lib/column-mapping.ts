@@ -1,19 +1,5 @@
-// Column mapping utilities for Bulk API v2 ingest
-
 import type { FieldDescribe, BulkIngestOperation, ColumnMapping } from '../types/salesforce';
 
-// ============================================================
-// Field Eligibility
-// ============================================================
-
-/**
- * Filter fields that are eligible for the given operation.
- *
- * - insert: createable fields
- * - update: updateable fields + Id
- * - upsert: createable || updateable fields + externalIdField unconditionally
- * - delete: Id only
- */
 export function getEligibleFields(
     fields: FieldDescribe[],
     operation: BulkIngestOperation,
@@ -40,18 +26,6 @@ export function getEligibleFields(
     }
 }
 
-// ============================================================
-// Auto-Mapping
-// ============================================================
-
-/**
- * Auto-map CSV headers to Salesforce fields using index Maps for O(1) lookup.
- *
- * Priority:
- * 1. Case-insensitive API name match → mappingSource: 'api-name'
- * 2. Case-insensitive label match → mappingSource: 'label'
- * 3. No match → fieldApiName: null, included: false, mappingSource: 'none'
- */
 export function autoMapColumns(
     csvHeaders: string[],
     eligibleFields: FieldDescribe[]
@@ -94,10 +68,6 @@ export function autoMapColumns(
     });
 }
 
-// ============================================================
-// Re-Mapping (CSV replacement)
-// ============================================================
-
 /**
  * Create mappings for new CSV headers, preserving previous mappings where
  * the header name matches (case-insensitive) and the assigned field is
@@ -108,13 +78,10 @@ export function remapColumns(
     eligibleFields: FieldDescribe[],
     previousMappings: ColumnMapping[]
 ): ColumnMapping[] {
-    // Lookup previous mappings by lowercase header
     const previousByHeader = new Map(previousMappings.map(m => [m.csvHeader.toLowerCase(), m]));
 
-    // Eligible field names for fast membership check
     const eligibleNames = new Set(eligibleFields.map(f => f.name));
 
-    // Auto-map indexes for fallback
     const byApiName = new Map(eligibleFields.map(f => [f.name.toLowerCase(), f]));
     const byLabel = new Map(eligibleFields.map(f => [f.label.toLowerCase(), f]));
 
@@ -122,7 +89,6 @@ export function remapColumns(
         const key = header.toLowerCase();
         const prev = previousByHeader.get(key);
 
-        // Preserve previous mapping if the field is still eligible
         if (prev?.fieldApiName && eligibleNames.has(prev.fieldApiName)) {
             return {
                 csvHeader: header,
@@ -133,7 +99,6 @@ export function remapColumns(
             };
         }
 
-        // Fallback: auto-map by API name → label → none
         const byName = byApiName.get(key);
         if (byName) {
             return {
@@ -166,24 +131,11 @@ export function remapColumns(
     });
 }
 
-// ============================================================
-// Validation
-// ============================================================
-
 export interface MappingValidationResult {
     valid: boolean;
     errors: string[];
 }
 
-/**
- * Validate that mappings are ready for execution.
- *
- * Checks:
- * - update/delete: Id must be mapped
- * - upsert: externalIdField must be mapped
- * - no duplicate field assignments among included mappings
- * - at least one data column for non-delete operations
- */
 export function validateMappings(
     mappings: ColumnMapping[],
     operation: BulkIngestOperation,
@@ -194,14 +146,12 @@ export function validateMappings(
     const included = mappings.filter(m => m.included && m.fieldApiName !== null);
     const assignedNames = included.map(m => m.fieldApiName!);
 
-    // Check for required Id field
     if (operation === 'update' || operation === 'delete') {
         if (!assignedNames.includes('Id')) {
             errors.push('The Id field must be mapped for ' + operation + ' operations.');
         }
     }
 
-    // Check for required external ID field in upsert
     if (operation === 'upsert') {
         if (!externalIdFieldName) {
             errors.push('An external ID field must be selected for upsert operations.');
@@ -210,7 +160,6 @@ export function validateMappings(
         }
     }
 
-    // Check for duplicate field assignments
     const seen = new Set<string>();
     for (const name of assignedNames) {
         if (seen.has(name)) {
@@ -219,7 +168,6 @@ export function validateMappings(
         seen.add(name);
     }
 
-    // At least one data column for non-delete
     if (operation !== 'delete' && included.length === 0) {
         errors.push('At least one column must be mapped.');
     }

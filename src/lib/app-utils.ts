@@ -1,11 +1,4 @@
 /**
- * Pure utility functions for the App Shell
- * Extracted for testability
- */
-
-/**
- * Detects Salesforce login domain from a URL
- * @param url - The URL to parse
  * @returns The login domain or null if not a Salesforce URL
  */
 export function detectLoginDomain(url: string): string | null {
@@ -31,13 +24,8 @@ export function detectLoginDomain(url: string): string | null {
 }
 
 /**
- * Builds OAuth authorization URL
- * @param loginDomain - The Salesforce login domain
- * @param clientId - OAuth client ID
- * @param redirectUri - OAuth redirect URI
  * @param state - CSRF state parameter
  * @param useCodeFlow - Use authorization code flow instead of implicit
- * @returns The complete OAuth authorization URL
  */
 export function buildOAuthUrl(
     loginDomain: string,

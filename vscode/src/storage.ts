@@ -27,6 +27,11 @@ export function isFileKey(key: string): boolean {
     return FILE_KEY_PREFIXES.some(prefix => key.startsWith(prefix));
 }
 
+/** Stored values and messages from a webview are both JSON, with keys in the same order */
+function isSameJson(a: unknown, b: unknown): boolean {
+    return JSON.stringify(a) === JSON.stringify(b);
+}
+
 export class HostStorage {
     private readonly listeners = new Set<(changes: StorageChanges) => void>();
 
@@ -101,6 +106,36 @@ export class HostStorage {
             changes[key] = { oldValue, newValue: value };
         }
         this.emit(changes);
+    }
+
+    /**
+     * Save `items` only if every one of `keys` still holds its expected value.
+     * Only for keys kept in globalState: it compares and saves without a pause, so no other
+     * panel's save can come in between. A file can't be read that way.
+     * @returns false when a value changed and nothing was saved
+     */
+    async replace(
+        keys: string[],
+        expected: Record<string, unknown>,
+        items: Record<string, unknown>
+    ): Promise<boolean> {
+        const unsupported = [...keys, ...Object.keys(items)].find(
+            key => isFileKey(key) || IGNORED_KEYS.has(key)
+        );
+        if (unsupported) throw new Error(`Can't replace ${unsupported}`);
+
+        await this.ready;
+        if (keys.some(key => !isSameJson(this.memento.get(key), expected[key]))) return false;
+
+        const changes: StorageChanges = {};
+        const updates = Object.entries(items).map(([key, value]) => {
+            changes[key] = { oldValue: this.memento.get(key), newValue: value };
+            // globalState holds the new value as soon as update is called
+            return this.memento.update(key, value);
+        });
+        await Promise.all(updates);
+        this.emit(changes);
+        return true;
     }
 
     async remove(keys: string[]): Promise<void> {

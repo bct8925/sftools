@@ -48,7 +48,6 @@ export type HostToWebviewEnvelope =
 
 export type WebviewToHostEnvelope = WebviewRequestEnvelope;
 
-/** Response to a `subscribe` message (streaming). */
 export interface SubscribeResponse {
     success: boolean;
     subscriptionId?: string;
@@ -59,12 +58,18 @@ export interface SubscribeResponse {
 export const STORAGE_GET = 'storage:get';
 export const STORAGE_SET = 'storage:set';
 export const STORAGE_REMOVE = 'storage:remove';
+/** Save `items` only if `keys` still hold the `expected` values. { keys, expected, items } => boolean */
+export const STORAGE_REPLACE = 'storage:replace';
 
 /** UI actions handled by the VS Code host. */
 export const OPEN_EXTERNAL = 'host:openExternal';
 export const OPEN_FEATURE = 'host:openFeature';
 export const OPEN_RECORD = 'host:openRecord';
 export const SAVE_FILE = 'host:saveFile';
+/** Show a message in a VS Code dialog. { message } */
+export const ALERT = 'host:alert';
+/** Ask a yes/no question in a VS Code dialog. { message } => boolean */
+export const CONFIRM = 'host:confirm';
 export const LOGIN_ORG = 'host:loginOrg';
 export const REFRESH_ORGS = 'host:refreshOrgs';
 /** Make an org the sf CLI default (target-org). { username } */
@@ -133,7 +138,7 @@ export interface EditorCompleteRequest {
 }
 
 /**
- * Access tokens stay in the VS Code extension host (they come from the sf CLI).
+ * LADR: Access tokens stay in the VS Code extension host (they come from the sf CLI).
  * Connections handed to the webview carry this placeholder instead; the host swaps
  * it for the real token on every request it makes.
  */

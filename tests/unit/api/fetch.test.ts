@@ -1,16 +1,14 @@
 /**
- * Tests for src/api/fetch.ts
+ * Tests for src/api/fetch.ts. The choice between the proxy and the direct route is the
+ * service worker's: see tests/unit/background.
  *
- * Test IDs: FE-U-003 through FE-U-024
- * - FE-U-003: extensionFetch() - Routes via background
- * - FE-U-004: proxyFetch() - Routes via proxy
- * - FE-U-005: smartFetch() - Uses proxy if connected
- * - FE-U-006: smartFetch() - Falls back to extension
- * - FE-U-010: extensionFetch() - Uses provided connectionId over active connection
- * - FE-U-011: extensionFetch() - Returns response from background
- * - FE-U-012: proxyFetch() - Returns response from background
- * - FE-U-013: Auth expiration handling - Triggers auth expired when response has authExpired flag
- * - FE-U-014 through FE-U-024: directFetch, auth expiration, proxy error handling
+ * Test IDs: FE-U-003 through FE-U-035
+ * - FE-U-003: smartFetch() - Sends one fetch message to the host
+ * - FE-U-013, FE-U-022, FE-U-024: Auth expiration handling
+ * - FE-U-014 through FE-U-018, FE-U-021, FE-U-025: directFetch (headless test mode)
+ * - FE-U-032: smartFetch() - Asks the extension host in VS Code
+ * - FE-U-034: smartFetch() - Keeps the connection the request was made for
+ * - FE-U-035: smartFetch() - No answer from the service worker is not retried
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -23,7 +21,6 @@ let authModule;
 
 describe('fetch', () => {
     beforeEach(async () => {
-        // Reset modules to clear PROXY_CONNECTED state
         vi.resetModules();
 
         // Reimport both modules so they share the same auth state
@@ -34,179 +31,71 @@ describe('fetch', () => {
         authModule.setActiveConnection(null);
     });
 
-    describe('extensionFetch', () => {
+    describe('smartFetch through the host', () => {
         beforeEach(() => {
-            authModule.setActiveConnection(createMockConnection({ id: 'active-conn' }));
-        });
-
-        it('FE-U-003: sends fetch message to background', async () => {
-            chrome.runtime.sendMessage.mockResolvedValueOnce({ ok: true, data: {} });
-
-            await fetchModule.extensionFetch('https://api.salesforce.com/test', { method: 'GET' });
-
-            expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({
-                type: 'fetch',
-                url: 'https://api.salesforce.com/test',
-                options: { method: 'GET' },
-                connectionId: 'active-conn',
-            });
-        });
-
-        it('FE-U-010: uses provided connectionId over active connection', async () => {
-            chrome.runtime.sendMessage.mockResolvedValueOnce({ ok: true, data: {} });
-
-            await fetchModule.extensionFetch(
-                'https://api.salesforce.com/test',
-                {},
-                'specific-conn'
-            );
-
-            expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
-                expect.objectContaining({ connectionId: 'specific-conn' })
-            );
-        });
-
-        it('FE-U-011: returns response from background', async () => {
-            const mockResponse = { ok: true, status: 200, data: { records: [] } };
-            chrome.runtime.sendMessage.mockResolvedValueOnce(mockResponse);
-
-            const result = await fetchModule.extensionFetch('https://api.salesforce.com/test');
-
-            expect(result).toEqual(mockResponse);
-        });
-    });
-
-    describe('proxyFetch', () => {
-        beforeEach(() => {
-            authModule.setActiveConnection(createMockConnection({ id: 'active-conn' }));
-        });
-
-        it('FE-U-004: sends proxyFetch message to background', async () => {
-            chrome.runtime.sendMessage.mockResolvedValueOnce({ ok: true, data: {} });
-
-            await fetchModule.proxyFetch('https://api.salesforce.com/test', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: '{"test": true}',
-            });
-
-            expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({
-                type: 'proxyFetch',
-                url: 'https://api.salesforce.com/test',
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: '{"test": true}',
-                connectionId: 'active-conn',
-            });
-        });
-
-        it('FE-U-012: returns response from background', async () => {
-            const mockResponse = { ok: true, status: 200, data: { success: true } };
-            chrome.runtime.sendMessage.mockResolvedValueOnce(mockResponse);
-
-            const result = await fetchModule.proxyFetch('https://api.salesforce.com/test');
-
-            expect(result).toEqual(mockResponse);
-        });
-    });
-
-    describe('smartFetch', () => {
-        const originalRuntimeId = 'test-extension-id';
-
-        beforeEach(() => {
-            authModule.setActiveConnection(createMockConnection({ id: 'active-conn' }));
-            // Override runtime.id to simulate real extension context
-            // This makes isExtensionContext() return true so smartFetch uses extension/proxy fetch
+            authModule.setActiveConnection(createMockConnection({ id: 'first-conn' }));
             (chrome.runtime as { id: string }).id = 'real-extension-id-abc123';
+            chrome.runtime.sendMessage.mockResolvedValue({ success: true, status: 200 });
         });
 
         afterEach(() => {
-            // Restore original test extension ID
-            (chrome.runtime as { id: string }).id = originalRuntimeId;
+            (chrome.runtime as { id: string }).id = 'test-extension-id';
+            delete window.acquireVsCodeApi;
         });
 
-        it('FE-U-006: uses extensionFetch when proxy is not connected', async () => {
-            chrome.runtime.sendMessage.mockResolvedValue({ ok: true, data: {} });
+        it('FE-U-003: sends one fetch message and leaves the route to the host', async () => {
+            const result = await fetchModule.smartFetch('https://api.salesforce.com/test', {
+                method: 'POST',
+                body: '{"test": true}',
+            });
 
-            await fetchModule.smartFetch('https://api.salesforce.com/test');
+            expect(chrome.runtime.sendMessage.mock.calls).toEqual([
+                [
+                    {
+                        type: 'fetch',
+                        url: 'https://api.salesforce.com/test',
+                        options: { method: 'POST', body: '{"test": true}' },
+                        connectionId: 'first-conn',
+                    },
+                ],
+            ]);
+            expect(result).toEqual({ success: true, status: 200 });
+        });
+
+        it('FE-U-034: keeps the connection the request was made for', async () => {
+            const request = fetchModule.smartFetch('https://api.salesforce.com/test');
+            authModule.setActiveConnection(createMockConnection({ id: 'second-conn' }));
+            await request;
 
             expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
-                expect.objectContaining({ type: 'fetch' })
+                expect.objectContaining({ connectionId: 'first-conn' })
             );
         });
 
-        it('FE-U-005: uses proxyFetch when proxy is connected', async () => {
-            // Set proxy as connected
-            fetchModule.setProxyConnected(true);
-
-            // Then make a smartFetch call
-            chrome.runtime.sendMessage.mockResolvedValueOnce({ ok: true, data: {} });
-            await fetchModule.smartFetch('https://api.salesforce.com/test');
-
-            expect(chrome.runtime.sendMessage).toHaveBeenLastCalledWith(
-                expect.objectContaining({ type: 'proxyFetch' })
-            );
-        });
-
-        it('FE-U-026: falls back to extensionFetch on proxy connection error', async () => {
-            fetchModule.setProxyConnected(true);
-
-            // proxyFetch returns a proxy connectivity error
-            chrome.runtime.sendMessage.mockResolvedValueOnce({
-                success: false,
-                status: 0,
-                error: 'Proxy not connected',
-            });
-            // extensionFetch returns success
-            const extensionResponse = { ok: true, status: 200, data: {} };
-            chrome.runtime.sendMessage.mockResolvedValueOnce(extensionResponse);
+        it('FE-U-035: reports a lost service worker as maybe sent', async () => {
+            chrome.runtime.sendMessage.mockRejectedValueOnce(new Error('message channel closed'));
 
             const result = await fetchModule.smartFetch('https://api.salesforce.com/test');
 
-            const calls = chrome.runtime.sendMessage.mock.calls;
-            expect(calls[0][0]).toEqual(expect.objectContaining({ type: 'proxyFetch' }));
-            expect(calls[1][0]).toEqual(expect.objectContaining({ type: 'fetch' }));
-            expect(result).toEqual(extensionResponse);
-        });
-
-        it('FE-U-027: does not fall back for Salesforce API errors', async () => {
-            fetchModule.setProxyConnected(true);
-
-            const apiErrorResponse = { success: false, status: 400, error: 'MALFORMED_QUERY' };
-            chrome.runtime.sendMessage.mockResolvedValueOnce(apiErrorResponse);
-
-            const result = await fetchModule.smartFetch('https://api.salesforce.com/test');
-
-            // Only one sendMessage call - no fallback
-            expect(chrome.runtime.sendMessage).toHaveBeenCalledTimes(1);
-            expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
-                expect.objectContaining({ type: 'proxyFetch' })
-            );
-            expect(result.status).toBe(400);
-        });
-
-        it('FE-U-028: sets PROXY_CONNECTED false after fallback', async () => {
-            fetchModule.setProxyConnected(true);
-
-            // First call: proxyFetch fails with connection error, falls back to extensionFetch
-            chrome.runtime.sendMessage.mockResolvedValueOnce({
+            expect(result).toEqual({
                 success: false,
                 status: 0,
-                error: 'Native host disconnected',
+                maybeSent: true,
+                error: expect.stringContaining('may have gone through'),
             });
-            chrome.runtime.sendMessage.mockResolvedValueOnce({ ok: true, data: {} });
-
-            await fetchModule.smartFetch('https://api.salesforce.com/test');
-
-            chrome.runtime.sendMessage.mockClear();
-
-            // Second call: should go directly to extensionFetch, not proxyFetch
-            chrome.runtime.sendMessage.mockResolvedValueOnce({ ok: true, data: {} });
-            await fetchModule.smartFetch('https://api.salesforce.com/test');
-
             expect(chrome.runtime.sendMessage).toHaveBeenCalledTimes(1);
-            expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
-                expect.objectContaining({ type: 'fetch' })
+        });
+
+        it('FE-U-032: asks the extension host in VS Code', async () => {
+            const postMessage = vi.fn();
+            window.acquireVsCodeApi = () => ({ postMessage });
+            vi.resetModules();
+            const { smartFetch } = await import('../../../src/api/fetch.js');
+
+            smartFetch('https://api.salesforce.com/test');
+
+            expect(postMessage).toHaveBeenCalledWith(
+                expect.objectContaining({ message: expect.objectContaining({ type: 'fetch' }) })
             );
         });
     });
@@ -214,6 +103,11 @@ describe('fetch', () => {
     describe('auth expiration handling', () => {
         beforeEach(() => {
             authModule.setActiveConnection(createMockConnection({ id: 'active-conn' }));
+            (chrome.runtime as { id: string }).id = 'real-extension-id-abc123';
+        });
+
+        afterEach(() => {
+            (chrome.runtime as { id: string }).id = 'test-extension-id';
         });
 
         it('FE-U-013: triggers auth expired when response has authExpired flag', async () => {
@@ -226,7 +120,7 @@ describe('fetch', () => {
                 error: 'Session expired',
             });
 
-            await fetchModule.extensionFetch('https://api.salesforce.com/test');
+            await fetchModule.smartFetch('https://api.salesforce.com/test');
 
             expect(callback).toHaveBeenCalled();
         });
@@ -242,28 +136,9 @@ describe('fetch', () => {
                 error: 'Session expired',
             });
 
-            await fetchModule.extensionFetch('https://api.salesforce.com/test');
+            await fetchModule.smartFetch('https://api.salesforce.com/test');
 
             expect(callback).toHaveBeenCalledWith('response-conn-id', undefined);
-        });
-
-        it('FE-U-023: triggers auth expired with provided connectionId when response lacks it', async () => {
-            const callback = vi.fn();
-            authModule.onAuthExpired(callback);
-
-            chrome.runtime.sendMessage.mockResolvedValueOnce({
-                ok: false,
-                authExpired: true,
-                error: 'Session expired',
-            });
-
-            await fetchModule.extensionFetch(
-                'https://api.salesforce.com/test',
-                {},
-                'provided-conn-id'
-            );
-
-            expect(callback).toHaveBeenCalledWith('provided-conn-id', undefined);
         });
 
         it('FE-U-024: triggers auth expired with active connectionId when no connectionId available', async () => {
@@ -276,7 +151,7 @@ describe('fetch', () => {
                 error: 'Session expired',
             });
 
-            await fetchModule.extensionFetch('https://api.salesforce.com/test');
+            await fetchModule.smartFetch('https://api.salesforce.com/test');
 
             // Uses active connection ID from getActiveConnectionId()
             expect(callback).toHaveBeenCalledWith('active-conn', undefined);
@@ -446,25 +321,6 @@ describe('fetch', () => {
                 status: 0,
                 error: 'Network error',
             });
-        });
-    });
-
-    describe('proxyFetch error handling', () => {
-        beforeEach(() => {
-            authModule.setActiveConnection(createMockConnection({ id: 'active-conn' }));
-        });
-
-        it('FE-U-019: throws error when chrome.runtime is not available', async () => {
-            // Temporarily remove chrome.runtime
-            const originalRuntime = chrome.runtime;
-            (chrome as { runtime: unknown }).runtime = undefined;
-
-            await expect(fetchModule.proxyFetch('https://api.salesforce.com/test')).rejects.toThrow(
-                'Proxy fetch requires extension context'
-            );
-
-            // Restore chrome.runtime
-            (chrome as { runtime: unknown }).runtime = originalRuntime;
         });
     });
 });

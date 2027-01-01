@@ -1,5 +1,4 @@
-// Streaming support per connection
-// Salesforce's Pub/Sub API (gRPC) and Streaming API (CometD) don't accept DPoP-bound
+// LADR: Salesforce's Pub/Sub API (gRPC) and Streaming API (CometD) don't accept DPoP-bound
 // tokens: tested against an org whose app requires DPoP, every Pub/Sub metadata shape
 // came back UNAUTHENTICATED and CometD treated "Authorization: DPoP" as no credentials,
 // while REST accepted the same token. Until Salesforce supports DPoP there, streaming

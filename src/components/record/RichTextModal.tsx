@@ -12,8 +12,7 @@ interface RichTextModalProps {
 }
 
 /**
- * Modal for previewing rich text, textarea, and encrypted string fields.
- * HTML content is sanitized for security.
+ * LADR: HTML content is sanitized for security.
  */
 export function RichTextModal({ isOpen, onClose, field, value }: RichTextModalProps) {
     if (!field || value === null || value === undefined) {

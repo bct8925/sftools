@@ -71,6 +71,19 @@ export class BasePage {
         }
     }
 
+    /** The label shown in the header for the Active Connection */
+    async getActiveConnectionLabel(): Promise<string> {
+        return this.page.locator('[data-testid="connection-selector-btn"]').innerText();
+    }
+
+    /** Pick another saved Connection in the header. The page may ask before it switches. */
+    async switchConnection(label: string): Promise<void> {
+        await this.slowClick(this.page.locator('[data-testid="connection-selector-btn"]'));
+        await this.slowClick(
+            this.page.locator('[data-testid="connection-dropdown"]').getByText(label)
+        );
+    }
+
     /**
      * Click with optional slow mode delay
      */

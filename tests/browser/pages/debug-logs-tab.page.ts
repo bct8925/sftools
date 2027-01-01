@@ -11,6 +11,7 @@ export class DebugLogsTabPage extends BasePage {
     readonly editor: Locator;
     readonly table: Locator;
     readonly status: Locator;
+    readonly streamNotice: Locator;
 
     // Settings modal elements
     readonly settingsModal: Locator;
@@ -30,6 +31,7 @@ export class DebugLogsTabPage extends BasePage {
         this.editor = page.locator('[data-testid="debug-logs-editor"]');
         this.table = page.locator('[data-testid="debug-logs-table"]');
         this.status = page.locator('[data-testid="debug-logs-status"]');
+        this.streamNotice = page.locator('[data-testid="debug-logs-stream-notice"]');
 
         // Settings modal elements
         this.settingsModal = page.locator('[data-testid="debug-logs-settings-modal"]');
@@ -69,6 +71,7 @@ export class DebugLogsTabPage extends BasePage {
                 const btn = document.querySelector('[data-testid="debug-logs-watch-btn"]');
                 return btn?.getAttribute('title') === 'Stop watching';
             },
+            undefined,
             { timeout: 5000 }
         );
     }
@@ -84,6 +87,7 @@ export class DebugLogsTabPage extends BasePage {
                 const btn = document.querySelector('[data-testid="debug-logs-watch-btn"]');
                 return btn?.getAttribute('title') === 'Start watching';
             },
+            undefined,
             { timeout: 5000 }
         );
     }
@@ -174,16 +178,6 @@ export class DebugLogsTabPage extends BasePage {
     async isWatching(): Promise<boolean> {
         const title = await this.watchBtn.getAttribute('title');
         return title === 'Stop watching';
-    }
-
-    /**
-     * Get delete status text
-     */
-    async getDeleteStatusText(): Promise<string> {
-        const toast = this.page.locator('[role="alert"][data-type="success"]').last();
-        const isVisible = await toast.isVisible();
-        if (!isVisible) return '';
-        return (await toast.textContent()) || '';
     }
 
     /**

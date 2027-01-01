@@ -9,12 +9,7 @@ interface ModalProps {
     className?: string;
 }
 
-/**
- * Centered modal dialog with backdrop overlay.
- * Supports closing via Escape key and backdrop click.
- */
 export function Modal({ isOpen, onClose, onOpen, children, className }: ModalProps) {
-    // Handle Escape key
     const handleKeyDown = useCallback(
         (e: KeyboardEvent) => {
             if (e.key === 'Escape' && isOpen) {
@@ -29,7 +24,6 @@ export function Modal({ isOpen, onClose, onOpen, children, className }: ModalPro
         return () => document.removeEventListener('keydown', handleKeyDown);
     }, [handleKeyDown]);
 
-    // Fire onOpen callback when modal opens
     useEffect(() => {
         if (isOpen && onOpen) {
             onOpen();

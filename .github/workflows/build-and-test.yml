@@ -2,7 +2,14 @@ name: Build & Test
 
 on:
   pull_request:
+    # A PR moved to main later needs a push or a reopen to start its checks
+    branches: [main]
     types: [opened, synchronize, ready_for_review, reopened]
+
+# A new push to a PR replaces that PR's older runs
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   build-and-test:
@@ -12,6 +19,7 @@ jobs:
       contents: read
       pull-requests: write
       actions: read
+      checks: read
 
     steps:
       - name: Checkout repository
@@ -19,25 +27,39 @@ jobs:
         with:
           clean: true
 
+      # The check is required to merge, so it must still run and pass, only without the work
+      - name: Check for a version-only push
+        id: version-bump
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BEFORE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/check-version-bump.js build-and-test
+
       - name: Clean build caches
+        if: steps.version-bump.outputs.skip != 'true'
         run: rm -rf dist node_modules/.vite
 
       - name: Install dependencies
+        if: steps.version-bump.outputs.skip != 'true'
         run: npm ci
 
       - name: Install proxy dependencies
+        if: steps.version-bump.outputs.skip != 'true'
         run: npm ci --prefix sftools-proxy
 
       - name: Install Playwright browser
+        if: steps.version-bump.outputs.skip != 'true'
         run: npx playwright install chromium
 
       - name: Run unit tests
         id: unit-tests
+        if: steps.version-bump.outputs.skip != 'true'
         run: npm run test:unit -- --reporter=github-actions --reporter=json --outputFile=test-results.json
         continue-on-error: true
 
       - name: Post unit test results comment
-        if: always() && steps.unit-tests.outcome != 'skipped'
+        if: ${{ !cancelled() && steps.unit-tests.outcome != 'skipped' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPO: ${{ github.repository }}
@@ -52,7 +74,7 @@ jobs:
         continue-on-error: true
 
       - name: Post frontend test results comment
-        if: always() && steps.frontend-tests.outcome != 'skipped'
+        if: ${{ !cancelled() && steps.frontend-tests.outcome != 'skipped' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPO: ${{ github.repository }}

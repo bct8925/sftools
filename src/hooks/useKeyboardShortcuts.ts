@@ -10,11 +10,6 @@ interface UseKeyboardShortcutsOptions {
     navigateHome: () => void;
 }
 
-/**
- * Registers global Alt+Number keyboard shortcuts for tab navigation.
- * Shortcuts are suppressed when focus is in an editable element (input, textarea, contenteditable).
- * Auth-required shortcuts no-op when unauthenticated; proxy-required shortcuts no-op when proxy is disconnected.
- */
 export function useKeyboardShortcuts({
     navigateToFeature,
     navigateHome,

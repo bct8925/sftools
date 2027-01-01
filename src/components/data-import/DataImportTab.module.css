@@ -22,8 +22,6 @@
     color: var(--text-main);
 }
 
-/* ---- Form layout ---- */
-
 .formRow {
     display: flex;
     flex-direction: column;
@@ -38,8 +36,6 @@
     text-transform: uppercase;
     letter-spacing: 0.03em;
 }
-
-/* ---- Object search select ---- */
 
 .objectSearch {
     position: relative;
@@ -119,8 +115,6 @@
     color: var(--text-muted);
 }
 
-/* ---- CSV upload section ---- */
-
 .dropZone {
     display: flex;
     flex-direction: column;
@@ -184,8 +178,6 @@
     color: var(--text-muted);
 }
 
-/* ---- Banners ---- */
-
 .warningBanner {
     margin-top: var(--spacing-sm);
     padding: var(--spacing-sm);
@@ -205,8 +197,6 @@
     font-size: 0.85rem;
     color: var(--status-error-text);
 }
-
-/* ---- Column mapping ---- */
 
 .mappingCount {
     font-size: 0.8rem;
@@ -294,15 +284,11 @@
     margin: 0;
 }
 
-/* ---- Settings section ---- */
-
 .settingsNote {
     font-size: 0.8rem;
     color: var(--text-muted);
     margin-top: 4px;
 }
-
-/* ---- Execute section ---- */
 
 .executeActions {
     margin-bottom: var(--spacing-sm);
@@ -314,6 +300,22 @@
     background: var(--bg-secondary);
     border: 1px solid var(--border-color);
     border-radius: var(--radius-md);
+}
+
+.resultHeadline {
+    margin-bottom: var(--spacing-sm);
+    font-weight: 600;
+    color: var(--text-main);
+}
+
+.problems {
+    margin: 0 0 var(--spacing-sm);
+}
+
+.resultNote {
+    margin: 0 0 var(--spacing-sm);
+    font-size: 0.85rem;
+    color: var(--text-main);
 }
 
 .resultSummary {

@@ -225,6 +225,7 @@ describe('Schema Browser - Field Detail Panel', () => {
                 const value = relRow?.querySelector('span:last-child');
                 return value && value.textContent !== '…';
             },
+            undefined,
             { timeout: 10000 }
         );
 

@@ -1,4 +1,3 @@
-// Column mapping section — lists all CSV columns and their Salesforce field targets
 import { useMemo } from 'react';
 import { ColumnMappingRow } from './ColumnMappingRow';
 import type { ColumnMapping, FieldDescribe, BulkIngestOperation } from '../../types/salesforce';
@@ -21,7 +20,7 @@ export function ColumnMappingSection({
     onToggle,
     onChangeTarget,
 }: ColumnMappingSectionProps) {
-    // Compute once per render — passed to every row as stable prop
+    // LADR: Compute once per render — passed to every row as stable prop
     const assignedFieldNames = useMemo(
         () =>
             new Set(

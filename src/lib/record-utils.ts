@@ -1,15 +1,9 @@
-// Record Viewer Utility Functions
-// Pure functions for field manipulation, formatting, and parsing
-
 import type { FieldDescribe, SObject } from '../types/salesforce';
 import { parseFieldValue } from './value-utils';
 
-// Re-export for backwards compatibility
+// LADR: Re-export for backwards compatibility
 export { parseFieldValue as parseValue };
 
-/**
- * Sorts fields with Id first, Name second, then alphabetically.
- */
 export function sortFields(fields: FieldDescribe[]): FieldDescribe[] {
     return [...fields].sort((a, b) => {
         if (a.name === 'Id') return -1;
@@ -20,18 +14,12 @@ export function sortFields(fields: FieldDescribe[]): FieldDescribe[] {
     });
 }
 
-/**
- * Filters out fields that should not be displayed (address, location types, and 'attributes').
- */
 export function filterFields(fields: FieldDescribe[]): FieldDescribe[] {
     const excludeTypes = ['address', 'location'];
     const excludeNames = ['attributes'];
     return fields.filter(f => !excludeNames.includes(f.name) && !excludeTypes.includes(f.type));
 }
 
-/**
- * Formats a field value for display in an input field.
- */
 export function formatValue(value: unknown, field: FieldDescribe): string {
     if (value === null || value === undefined) return '';
 
@@ -51,11 +39,6 @@ export function formatValue(value: unknown, field: FieldDescribe): string {
     }
 }
 
-/**
- * Formats a field value for preview display (HTML output).
- * Returns special HTML for booleans (checkbox), dates (formatted), and references (links).
- * Returns a preview button indicator for rich text fields.
- */
 export function formatPreviewHtml(
     value: unknown,
     field: FieldDescribe,
@@ -65,7 +48,6 @@ export function formatPreviewHtml(
 ): string {
     if (value === null || value === undefined) return '';
 
-    // Check if this is a rich text/textarea field that should have a preview button
     const richTextTypes = ['textarea', 'html', 'encryptedstring'];
     if (richTextTypes.includes(field.type) && value && String(value).trim()) {
         return '__PREVIEW_BUTTON__'; // Placeholder to indicate button needed
@@ -95,9 +77,6 @@ export function formatPreviewHtml(
     }
 }
 
-/**
- * Returns only the fields that have been modified.
- */
 export function getChangedFields(
     originalValues: Record<string, unknown>,
     currentValues: Record<string, unknown>,

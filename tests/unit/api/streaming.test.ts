@@ -9,6 +9,9 @@ vi.mock('../../../src/api/fetch.js', () => ({
 }));
 
 vi.mock('../../../src/auth/auth.js', () => ({
+    getActiveConnectionId: vi.fn(),
+    getActiveConnectionLabel: vi.fn(),
+    getConnectionSwitchSignal: vi.fn(() => new AbortController().signal),
     getAuthorizationHeader: vi.fn().mockReturnValue('Bearer test-token'),
     getInstanceUrl: vi.fn().mockReturnValue('https://test.salesforce.com'),
 }));
@@ -308,7 +311,8 @@ describe('publishPlatformEvent', () => {
                     Field1__c: 'value1',
                     Field2__c: 'value2',
                 }),
-            }
+            },
+            undefined
         );
     });
 
@@ -370,5 +374,19 @@ describe('publishPlatformEvent', () => {
             id: undefined,
             error: null,
         });
+    });
+
+    it('shows why a publish with no response failed', async () => {
+        const error = 'The request timed out after 30 seconds. The request may have gone through.';
+        vi.mocked(smartFetch).mockResolvedValue({
+            success: false,
+            status: 0,
+            maybeSent: true,
+            error,
+        });
+
+        const result = await publishPlatformEvent('MyEvent__e', { Field1__c: 'value1' });
+
+        expect(result).toEqual({ success: false, id: null, error });
     });
 });

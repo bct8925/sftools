@@ -38,6 +38,13 @@ npm run validate               # Auto-fix lint + format, then run all checks
 
 **Run `npm run validate` after changing code files (`.ts`, `.tsx`, `.js`, `.jsx`, `.css`). Skip for docs, config, or non-code changes.**
 
+### Worktrees
+
+```bash
+npm run clean:worktrees                 # List worktrees whose PR is merged
+npm run clean:worktrees -- --remove     # Remove them (keeps branches and unsaved files)
+```
+
 ### Pre-PR
 
 ```bash
@@ -46,10 +53,10 @@ npm run validate && npm run test:unit && npm run test:frontend && npm run build
 
 ## Test-Only Exports
 
-Exports that exist solely for test access live in companion `.testing.ts` files (e.g., `fetch.testing.ts` re-exports internals from `fetch.ts`). This keeps them out of `npm run dead-code` results while making the intent explicit.
+Exports that exist solely for test access live in companion `.testing.ts` files (e.g., `dpop.testing.ts` re-exports internals from `dpop.ts`). This keeps them out of `npm run dead-code` results while making the intent explicit.
 
-- **Production code** imports from the main module (`./fetch`)
-- **Test code** imports test-only symbols from the `.testing` companion (`./fetch.testing`)
+- **Production code** imports from the main module (`./dpop`)
+- **Test code** imports test-only symbols from the `.testing` companion (`./dpop.testing`)
 - When adding a new test-only export, add it to the corresponding `.testing.ts` file (create one if needed)
 
 ## Git Workflow
@@ -58,6 +65,12 @@ Exports that exist solely for test access live in companion `.testing.ts` files 
 - Use Conventional Commits: `feat:`, `fix:`, `docs:`, `refactor:`
 - PRs require: passing tests, type checks, lint
 - Squash commits on merge
+
+## Project Records
+
+- **Glossary:** [GLOSSARY.md](GLOSSARY.md). Use its terms in code, UI text and docs.
+- **Decisions (ADRs):** [docs/adr/](docs/adr/)
+- **Directions:** [docs/directions/](docs/directions/), what may change later
 
 ## Security
 

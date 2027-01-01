@@ -1,8 +1,5 @@
-// Text utility functions for HTML escaping and formatting
-
 /**
- * Escape HTML special characters
- * Prevents XSS by converting special characters to HTML entities
+ * LADR: Prevents XSS by converting special characters to HTML entities
  */
 export function escapeHtml(str: string | null | undefined): string {
     if (str === null || str === undefined) return '';
@@ -12,7 +9,6 @@ export function escapeHtml(str: string | null | undefined): string {
 }
 
 /**
- * Escape HTML attribute values
  * Safe for use in HTML attributes like data-* or title
  */
 export function escapeAttr(str: string | null | undefined): string {
@@ -26,17 +22,11 @@ export function escapeAttr(str: string | null | undefined): string {
         .replace(/>/g, '&gt;');
 }
 
-/**
- * Truncate string to specified length with ellipsis
- */
 export function truncate(str: string | null | undefined, length: number): string {
     if (!str || str.length <= length) return str || '';
     return `${str.substring(0, length)}...`;
 }
 
-/**
- * Format a number using locale-aware thousands separators
- */
 export function formatNumber(value: number): string {
     return value.toLocaleString();
 }

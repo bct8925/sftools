@@ -1,9 +1,8 @@
-// Query Tab State Management with useReducer
 import { useReducer, useCallback, useMemo } from 'react';
 import type { FieldDescribe, SObject } from '../../types/salesforce';
 import type { QueryColumn } from '../../lib/column-utils';
+import { isActiveResultConnection, type ResultConnection } from './result-connection';
 
-// Individual query tab state
 export interface QueryTabState {
     id: string;
     query: string;
@@ -18,19 +17,19 @@ export interface QueryTabState {
     modifiedRecords: Map<string, Record<string, unknown>>;
     selectedRecords: Set<string>;
     isEditable: boolean;
+    /** Null when there are no rows yet, or the Connection changed while they were read */
+    connection: ResultConnection | null;
     isLoading: boolean;
     isLoadingMore: boolean;
     error: string | null;
 }
 
-// Overall query state
 export interface QueryState {
     tabs: QueryTabState[];
     activeTabId: string | null;
     tabCounter: number;
 }
 
-// Action types
 export type QueryAction =
     | { type: 'ADD_TAB'; query: string; normalizedQuery: string }
     | { type: 'REMOVE_TAB'; id: string }
@@ -50,6 +49,7 @@ export type QueryAction =
           objectName: string | null;
           isEditable: boolean;
           fieldDescribe: Record<string, FieldDescribe> | null;
+          connection: ResultConnection | null;
       }
     | {
           type: 'APPEND_RESULTS';
@@ -61,13 +61,12 @@ export type QueryAction =
     | { type: 'SET_MODIFIED'; id: string; recordId: string; fieldName: string; value: unknown }
     | { type: 'CLEAR_MODIFIED'; id: string; recordId: string; fieldName: string }
     | { type: 'CLEAR_ALL_MODIFIED'; id: string }
-    | { type: 'UPDATE_RECORD_DATA'; id: string; recordId: string; fields: Record<string, unknown> }
+    | { type: 'MARK_SAVED'; id: string; recordId: string; fields: Record<string, unknown> }
     | { type: 'TOGGLE_RECORD_SELECTION'; id: string; recordId: string }
     | { type: 'SELECT_ALL_RECORDS'; id: string; recordIds: string[] }
     | { type: 'CLEAR_SELECTION'; id: string }
     | { type: 'REMOVE_RECORDS'; id: string; recordIds: string[] };
 
-// Initial state
 const initialState: QueryState = {
     tabs: [],
     activeTabId: null,
@@ -79,7 +78,6 @@ export function normalizeQuery(query: string): string {
     return query.toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
-// Reducer function
 function queryReducer(state: QueryState, action: QueryAction): QueryState {
     switch (action.type) {
         case 'ADD_TAB': {
@@ -98,6 +96,7 @@ function queryReducer(state: QueryState, action: QueryAction): QueryState {
                 modifiedRecords: new Map(),
                 selectedRecords: new Set(),
                 isEditable: false,
+                connection: null,
                 isLoading: false,
                 isLoadingMore: false,
                 error: null,
@@ -118,7 +117,6 @@ function queryReducer(state: QueryState, action: QueryAction): QueryState {
             let newActiveId = state.activeTabId;
 
             if (state.activeTabId === action.id) {
-                // Set to the last tab if available
                 newActiveId = newTabs.length > 0 ? newTabs[newTabs.length - 1].id : null;
             }
 
@@ -206,10 +204,11 @@ function queryReducer(state: QueryState, action: QueryAction): QueryState {
                               objectName: action.objectName,
                               isEditable: action.isEditable,
                               fieldDescribe: action.fieldDescribe,
+                              connection: action.connection,
                               isLoading: false,
                               error: null,
-                              modifiedRecords: new Map(), // Clear modifications on new results
-                              selectedRecords: new Set(), // Clear selection on new results
+                              modifiedRecords: new Map(),
+                              selectedRecords: new Set(),
                           }
                         : tab
                 ),
@@ -282,7 +281,7 @@ function queryReducer(state: QueryState, action: QueryAction): QueryState {
             };
         }
 
-        case 'UPDATE_RECORD_DATA': {
+        case 'MARK_SAVED': {
             return {
                 ...state,
                 tabs: state.tabs.map(tab => {
@@ -295,7 +294,18 @@ function queryReducer(state: QueryState, action: QueryAction): QueryState {
                         return record;
                     });
 
-                    return { ...tab, records: updatedRecords };
+                    // LADR: A value changed since it was sent is a newer edit, so it stays
+                    const unsaved = Object.entries(
+                        tab.modifiedRecords.get(action.recordId) ?? {}
+                    ).filter(([name, value]) => !Object.is(value, action.fields[name]));
+                    const newModified = new Map(tab.modifiedRecords);
+                    if (unsaved.length === 0) {
+                        newModified.delete(action.recordId);
+                    } else {
+                        newModified.set(action.recordId, Object.fromEntries(unsaved));
+                    }
+
+                    return { ...tab, records: updatedRecords, modifiedRecords: newModified };
                 }),
             };
         }
@@ -369,24 +379,26 @@ function queryReducer(state: QueryState, action: QueryAction): QueryState {
     }
 }
 
-// Custom hook for query state management
 export function useQueryState() {
     const [state, dispatch] = useReducer(queryReducer, initialState);
 
-    // Derived state
     const activeTab = useMemo(() => {
         return state.tabs.find(t => t.id === state.activeTabId) || null;
     }, [state.tabs, state.activeTabId]);
 
-    // Find tab by normalized query
+    // LADR: Find tab by normalized query, passing over one whose unsaved changes a new run would
+    // lose
     const findTabByQuery = useCallback(
         (normalizedQuery: string) => {
-            return state.tabs.find(t => t.normalizedQuery === normalizedQuery);
+            return state.tabs.find(
+                t =>
+                    t.normalizedQuery === normalizedQuery &&
+                    (t.modifiedRecords.size === 0 || isActiveResultConnection(t.connection))
+            );
         },
         [state.tabs]
     );
 
-    // Actions
     const addTab = useCallback(
         (query: string) => {
             const normalized = normalizeQuery(query);
@@ -432,6 +444,7 @@ export function useQueryState() {
                 objectName: string | null;
                 isEditable: boolean;
                 fieldDescribe: Record<string, FieldDescribe> | null;
+                connection: ResultConnection | null;
             }
         ) => {
             dispatch({ type: 'SET_RESULTS', id, ...data });
@@ -468,9 +481,9 @@ export function useQueryState() {
         dispatch({ type: 'CLEAR_ALL_MODIFIED', id });
     }, []);
 
-    const updateRecordData = useCallback(
+    const markSaved = useCallback(
         (id: string, recordId: string, fields: Record<string, unknown>) => {
-            dispatch({ type: 'UPDATE_RECORD_DATA', id, recordId, fields });
+            dispatch({ type: 'MARK_SAVED', id, recordId, fields });
         },
         []
     );
@@ -507,7 +520,7 @@ export function useQueryState() {
         setModified,
         clearModified,
         clearAllModified,
-        updateRecordData,
+        markSaved,
         toggleRecordSelection,
         selectAllRecords,
         clearSelection,

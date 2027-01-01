@@ -74,6 +74,8 @@ if (authCode) {
 }
 ```
 
+These pages have no `ProxyProvider`. They need none for requests: `smartFetch` leaves the route to the service worker.
+
 ## Page Descriptions
 
 ### app/

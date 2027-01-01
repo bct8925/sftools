@@ -77,6 +77,7 @@ export class SchemaPage extends BasePage {
                 const loading = document.querySelector('[data-testid="schema-objects-loading"]');
                 return list && !loading;
             },
+            undefined,
             { timeout: 30000 }
         );
     }
@@ -128,6 +129,7 @@ export class SchemaPage extends BasePage {
                 const loading = document.querySelector('[data-testid="schema-fields-loading"]');
                 return list && !loading;
             },
+            undefined,
             { timeout: 30000 }
         );
         await this.afterNavigation();
@@ -247,6 +249,7 @@ export class SchemaPage extends BasePage {
                     status?.textContent?.includes('Error')
                 );
             },
+            undefined,
             { timeout: 30000 }
         );
     }

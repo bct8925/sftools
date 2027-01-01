@@ -1,7 +1,7 @@
-// Apex History - thin wrapper around ScriptHistory
 import { forwardRef } from 'react';
 import { ScriptHistory, type ScriptHistoryRef } from '../script-list/ScriptHistory';
 import { getPreview } from '../../lib/apex-utils';
+import { APEX_HISTORY } from '../../lib/history-manager';
 import styles from './ApexTab.module.css';
 
 export type ApexHistoryRef = ScriptHistoryRef;
@@ -13,8 +13,7 @@ interface ApexHistoryProps {
 export const ApexHistory = forwardRef<ApexHistoryRef, ApexHistoryProps>(({ onLoadScript }, ref) => (
     <ScriptHistory
         ref={ref}
-        storageKeys={{ history: 'apexHistory', favorites: 'apexFavorites' }}
-        contentProperty="code"
+        {...APEX_HISTORY}
         getContent={item => item.code as string}
         getPreview={getPreview}
         emptyHistoryMessage={

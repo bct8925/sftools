@@ -23,7 +23,13 @@ coverage/
 vault/.obsidian/workspace.json
 vault/.obsidian/workspace-mobile.json
 
-# VS Code extension package
+# Built packages (VS Code extension, Chrome Web Store zip)
 *.vsix
+/sftools.zip
 
 .sf/
+.sfdx/
+
+# VS Code extension-host tests (downloaded VS Code, compiled tests)
+vscode/.vscode-test/
+vscode/out/

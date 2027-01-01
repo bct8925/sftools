@@ -1,7 +1,7 @@
 /**
  * Tests for src/lib/history-manager.js
  *
- * Test IDs: HM-U-001 through HM-U-039
+ * Test IDs: HM-U-001 through HM-U-056
  * - HM-U-001: load() - Loads from storage
  * - HM-U-002: saveToHistory() - Adds to history
  * - HM-U-003: saveToHistory() - Deduplicates
@@ -41,10 +41,13 @@
  * - HM-U-037: formatRelativeTime() - Returns hours ago
  * - HM-U-038: formatRelativeTime() - Returns days ago
  * - HM-U-039: formatRelativeTime() - Returns formatted date for old timestamps
+ * - HM-U-043 to HM-U-049: two windows, one after the other and overlapping
+ * - HM-U-050 to HM-U-056: getMostRecentContent()
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
-import { HistoryManager } from '../../../src/lib/history-manager.js';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { interleaveStorage } from '../mocks/interleaved-storage';
+import { HistoryManager, getMostRecentContent } from '../../../src/lib/history-manager.js';
 
 describe('HistoryManager', () => {
     let manager;
@@ -172,8 +175,9 @@ describe('HistoryManager', () => {
         });
 
         it('HM-U-022: updates favorite timestamp instead of adding to history', async () => {
-            await manager.load();
-            manager.favorites = [{ id: '1', content: 'fav query', label: 'Fav', timestamp: 1000 }];
+            chrome._setStorageData({
+                testFavorites: [{ id: '1', content: 'fav query', label: 'Fav', timestamp: 1000 }],
+            });
 
             await manager.saveToHistory('fav query');
 
@@ -272,11 +276,12 @@ describe('HistoryManager', () => {
 
     describe('removeFromHistory', () => {
         it('HM-U-006: removes by ID', async () => {
-            await manager.load();
-            manager.history = [
-                { id: '1', content: 'first' },
-                { id: '2', content: 'second' },
-            ];
+            chrome._setStorageData({
+                testHistory: [
+                    { id: '1', content: 'first' },
+                    { id: '2', content: 'second' },
+                ],
+            });
 
             await manager.removeFromHistory('1');
 
@@ -285,11 +290,12 @@ describe('HistoryManager', () => {
         });
 
         it('HM-U-021: removes item by ID', async () => {
-            await manager.load();
-            manager.history = [
-                { id: '1', content: 'first' },
-                { id: '2', content: 'second' },
-            ];
+            chrome._setStorageData({
+                testHistory: [
+                    { id: '1', content: 'first' },
+                    { id: '2', content: 'second' },
+                ],
+            });
 
             await manager.removeFromHistory('1');
 
@@ -298,8 +304,7 @@ describe('HistoryManager', () => {
         });
 
         it('HM-U-029: does nothing if ID not found', async () => {
-            await manager.load();
-            manager.history = [{ id: '1', content: 'first' }];
+            chrome._setStorageData({ testHistory: [{ id: '1', content: 'first' }] });
 
             await manager.removeFromHistory('999');
 
@@ -309,11 +314,12 @@ describe('HistoryManager', () => {
 
     describe('removeFromFavorites', () => {
         it('HM-U-007: removes by ID', async () => {
-            await manager.load();
-            manager.favorites = [
-                { id: '1', content: 'first', label: 'Fav 1' },
-                { id: '2', content: 'second', label: 'Fav 2' },
-            ];
+            chrome._setStorageData({
+                testFavorites: [
+                    { id: '1', content: 'first', label: 'Fav 1' },
+                    { id: '2', content: 'second', label: 'Fav 2' },
+                ],
+            });
 
             await manager.removeFromFavorites('1');
 
@@ -322,11 +328,12 @@ describe('HistoryManager', () => {
         });
 
         it('HM-U-024: removes item by ID and persists after removal', async () => {
-            await manager.load();
-            manager.favorites = [
-                { id: '1', content: 'first', label: 'Fav 1' },
-                { id: '2', content: 'second', label: 'Fav 2' },
-            ];
+            chrome._setStorageData({
+                testFavorites: [
+                    { id: '1', content: 'first', label: 'Fav 1' },
+                    { id: '2', content: 'second', label: 'Fav 2' },
+                ],
+            });
 
             await manager.removeFromFavorites('1');
 
@@ -335,6 +342,122 @@ describe('HistoryManager', () => {
 
             const storage = chrome._getStorageData();
             expect(storage.testFavorites).toHaveLength(1);
+        });
+    });
+
+    describe('two windows', () => {
+        let first;
+        let second;
+        const stored = () => chrome._getStorageData();
+        const contents = items => items.map(item => item.content);
+
+        beforeEach(async () => {
+            // Setup: both windows have loaded their lists
+            interleaveStorage();
+            first = new HistoryManager(storageKeys, { maxSize: 5 });
+            second = new HistoryManager(storageKeys, { maxSize: 5 });
+            await first.load();
+            await second.load();
+        });
+        afterEach(() => {
+            vi.restoreAllMocks();
+        });
+
+        it('HM-U-043: keeps a favorite another window saved', async () => {
+            await first.addToFavorites('one', 'One');
+            await second.addToFavorites('two', 'Two');
+
+            expect(contents(stored().testFavorites)).toEqual(['two', 'one']);
+            expect(contents(second.favorites)).toEqual(['two', 'one']);
+        });
+
+        it('HM-U-044: keeps history another window saved', async () => {
+            await first.saveToHistory('one');
+            await second.saveToHistory('two');
+
+            expect(contents(stored().testHistory)).toEqual(['two', 'one']);
+        });
+
+        it('HM-U-045: keeps every entry when saves overlap', async () => {
+            await Promise.all([
+                first.addToFavorites('fav one', 'One'),
+                second.addToFavorites('fav two', 'Two'),
+                first.saveToHistory('one'),
+                second.saveToHistory('two'),
+            ]);
+
+            expect(contents(stored().testFavorites).sort()).toEqual(['fav one', 'fav two']);
+            expect(contents(stored().testHistory).sort()).toEqual(['one', 'two']);
+        });
+
+        it('HM-U-046: keeps a save that overlaps a removal', async () => {
+            await first.addToFavorites('old', 'Old');
+            const [old] = stored().testFavorites;
+
+            await Promise.all([
+                first.removeFromFavorites(old.id),
+                second.addToFavorites('new', 'New'),
+            ]);
+
+            expect(contents(stored().testFavorites)).toEqual(['new']);
+        });
+
+        it('HM-U-047: does not bring back an item another window removed', async () => {
+            await first.saveToHistory('old');
+            await second.load();
+            await first.removeFromHistory(first.history[0].id);
+
+            await second.saveToHistory('new');
+
+            expect(contents(stored().testHistory)).toEqual(['new']);
+        });
+
+        it('HM-U-048: updates a favorite another window saved instead of adding to history', async () => {
+            await first.addToFavorites('one', 'One');
+
+            await second.saveToHistory('one');
+
+            expect(second.history).toEqual([]);
+            expect(contents(second.favorites)).toEqual(['one']);
+        });
+
+        it('HM-U-049: gives items saved in the same millisecond their own ids', async () => {
+            vi.spyOn(Date, 'now').mockReturnValue(1000);
+
+            await Promise.all([
+                first.addToFavorites('one', 'One'),
+                second.addToFavorites('two', 'Two'),
+            ]);
+
+            const [a, b] = stored().testFavorites;
+            expect(a.id).not.toBe(b.id);
+        });
+    });
+
+    describe('getMostRecentContent', () => {
+        const source = { storageKeys, contentProperty: 'query' };
+        const item = (query, timestamp) => ({ id: query, query, timestamp });
+
+        it.each([
+            ['HM-U-050: nothing when both lists are empty', [], [], undefined],
+            ['HM-U-051: the first history item', [item('h2', 2), item('h1', 1)], [], 'h2'],
+            [
+                'HM-U-052: the newest favorite, wherever it is in the list',
+                [],
+                [item('f1', 1), item('f3', 3), item('f2', 2)],
+                'f3',
+            ],
+            ['HM-U-053: history newer than favorites', [item('h', 2)], [item('f', 1)], 'h'],
+            ['HM-U-054: a favorite newer than history', [item('h', 1)], [item('f', 2)], 'f'],
+            ['HM-U-055: the favorite on a tie', [item('h', 1)], [item('f', 1)], 'f'],
+        ])('%s', async (_, history, favorites, expected) => {
+            chrome._setStorageData({ testHistory: history, testFavorites: favorites });
+
+            expect(await getMostRecentContent(source)).toBe(expected);
+        });
+
+        it('HM-U-056: nothing before the first save', async () => {
+            expect(await getMostRecentContent(source)).toBeUndefined();
         });
     });
 

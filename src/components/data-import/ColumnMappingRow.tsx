@@ -1,9 +1,8 @@
-// Individual column mapping row — memo-wrapped for list performance
 import { memo, useMemo, useCallback } from 'react';
 import type { ColumnMapping, FieldDescribe } from '../../types/salesforce';
 import styles from './DataImportTab.module.css';
 
-// Stable default no-op to avoid creating new function references
+// LADR: Stable default no-op to avoid creating new function references
 const NOOP = () => {};
 
 interface ColumnMappingRowProps {
@@ -21,7 +20,6 @@ export const ColumnMappingRow = memo(function ColumnMappingRow({
     onToggle = NOOP,
     onChangeTarget = NOOP,
 }: ColumnMappingRowProps) {
-    // Fields available for this row: not assigned elsewhere, or currently assigned here
     const availableFields = useMemo(
         () =>
             eligibleFields.filter(

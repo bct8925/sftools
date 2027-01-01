@@ -1,0 +1,6 @@
+{
+    "packageDirectories": [{ "path": "test-metadata", "default": true }],
+    "name": "sftools-test-metadata",
+    "namespace": "",
+    "sourceApiVersion": "62.0"
+}

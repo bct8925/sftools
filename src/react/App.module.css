@@ -1,4 +1,3 @@
-/* Layout Shell */
 .appContainer {
     display: flex;
     flex-direction: column;
@@ -10,7 +9,6 @@
     overflow: hidden;
 }
 
-/* Tab Navigation */
 .tabNav {
     display: flex;
     align-items: center;
@@ -25,7 +23,6 @@
     z-index: 100;
 }
 
-/* Waffle (home) button */
 .waffleBtn {
     display: flex;
     align-items: center;
@@ -48,12 +45,10 @@
     color: var(--text-main);
 }
 
-/* Clickable brand in feature view */
 .navBrandClickable {
     cursor: pointer;
 }
 
-/* Content Area */
 .contentArea {
     flex: 1;
     width: 100%;
@@ -61,12 +56,11 @@
     box-sizing: border-box;
 }
 
-/* Hide main content when on home view */
 .contentHidden {
     display: none;
 }
 
-/* Tab Panel States - keeps components mounted to retain state */
+/* LADR: Tab Panel States - keeps components mounted to retain state */
 .tabPanelActive {
     display: block;
     height: 100%;

@@ -4,3 +4,6 @@ tsconfig.json
 esbuild.mjs
 **/*.map
 *.vsix
+test/**
+out/**
+.vscode-test/**

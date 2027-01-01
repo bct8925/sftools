@@ -1,11 +1,5 @@
-// Schema Browser Utilities
-// Pure functions for filtering and formatting object/field data
-
 import type { SObjectDescribe, FieldDescribe } from '../types/salesforce';
 
-/**
- * Filter objects by API name or label
- */
 export function filterObjects(objects: SObjectDescribe[], searchTerm: string): SObjectDescribe[] {
     const term = searchTerm.toLowerCase().trim();
 
@@ -18,9 +12,6 @@ export function filterObjects(objects: SObjectDescribe[], searchTerm: string): S
     );
 }
 
-/**
- * Filter fields by API name or label
- */
 export function filterFields(fields: FieldDescribe[], searchTerm: string): FieldDescribe[] {
     const term = searchTerm.toLowerCase().trim();
 
@@ -39,9 +30,6 @@ export interface FieldTypeDisplay {
     referenceTo?: string[];
 }
 
-/**
- * Get display string for field type
- */
 export function getFieldTypeDisplay(field: FieldDescribe): FieldTypeDisplay {
     if (field.calculated) {
         if ((field as { calculatedFormula?: string }).calculatedFormula) {

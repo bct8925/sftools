@@ -7,23 +7,15 @@ export interface DropdownOption {
 }
 
 interface ButtonDropdownProps {
-    /** Text displayed on main button */
     label?: string;
-    /** Disables both main and trigger buttons */
     disabled?: boolean;
-    /** Dropdown options */
     options: DropdownOption[];
-    /** Called when main button is clicked */
     onClickMain?: () => void;
-    /** Called when a dropdown option is clicked */
     onClickOption?: (index: number, option: DropdownOption) => void;
     className?: string;
     'data-testid'?: string;
 }
 
-/**
- * Split button with main action and dropdown trigger for alternative actions.
- */
 export function ButtonDropdown({
     label = 'Action',
     disabled = false,
@@ -36,7 +28,6 @@ export function ButtonDropdown({
     const [isOpen, setIsOpen] = useState(false);
     const containerRef = useRef<HTMLDivElement>(null);
 
-    // Close on outside click
     useEffect(() => {
         const handleClickOutside = (e: MouseEvent) => {
             if (containerRef.current && !containerRef.current.contains(e.target as Node)) {

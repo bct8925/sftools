@@ -52,14 +52,12 @@ function mapLanguage(language: MonacoLanguage): string {
 }
 
 /**
- * React Monaco Editor wrapper that drives the locally-bundled Monaco instance
+ * LADR: React Monaco Editor wrapper that drives the locally-bundled Monaco instance
  * directly (no `@monaco-editor/react`/`@monaco-editor/loader` dependency).
  *
  * Avoiding the loader is required to keep the extension free of any reference
  * to a remote CDN URL — otherwise the Chrome Web Store flags it as remotely
  * hosted code under Manifest V3.
- *
- * Supports theme synchronization, resize handle, and Ctrl+Enter execute.
  */
 export const MonacoEditor = forwardRef<MonacoEditorRef, MonacoEditorProps>(
     (
@@ -84,7 +82,7 @@ export const MonacoEditor = forwardRef<MonacoEditorRef, MonacoEditorProps>(
         const onChangeRef = useRef(onChange);
         const onExecuteRef = useRef(onExecute);
 
-        // Keep callback refs current so the change/execute listeners stay
+        // LADR: Keep callback refs current so the change/execute listeners stay
         // stable across renders without recreating the editor instance.
         onChangeRef.current = onChange;
         onExecuteRef.current = onExecute;
@@ -93,7 +91,6 @@ export const MonacoEditor = forwardRef<MonacoEditorRef, MonacoEditorProps>(
         const theme = useEditorTheme();
         prepareEditorLanguage(language);
 
-        // Expose imperative methods
         useImperativeHandle(ref, () => ({
             getValue: () => editorRef.current?.getValue() ?? '',
             setValue: (val: string) => editorRef.current?.setValue(val),
@@ -161,7 +158,6 @@ export const MonacoEditor = forwardRef<MonacoEditorRef, MonacoEditorProps>(
                 (containerRef.current as any).editor = editorInstance;
             }
 
-            // Add Ctrl+Enter execute action
             editorInstance.addAction({
                 id: 'execute',
                 label: 'Execute',
@@ -171,7 +167,7 @@ export const MonacoEditor = forwardRef<MonacoEditorRef, MonacoEditorProps>(
                 },
             });
 
-            // Forward content changes via the ref so prop updates don't
+            // LADR: Forward content changes via the ref so prop updates don't
             // require recreating the editor.
             const changeSubscription = editorInstance.onDidChangeModelContent(() => {
                 onChangeRef.current?.(editorInstance.getValue());
@@ -185,8 +181,6 @@ export const MonacoEditor = forwardRef<MonacoEditorRef, MonacoEditorProps>(
                     delete (containerRef.current as any).editor;
                 }
             };
-            // Mount-only: subsequent prop changes flow through the effects below.
-            // eslint-disable-next-line react-hooks/exhaustive-deps
         }, []);
 
         // The editor's own suggestions first, then the host's (VS Code's providers)
@@ -211,7 +205,6 @@ export const MonacoEditor = forwardRef<MonacoEditorRef, MonacoEditorProps>(
             return () => disposable.dispose();
         }, [mergedCompletionSource, language]);
 
-        // Update language when the prop changes
         useEffect(() => {
             const model = editorRef.current?.getModel();
             if (model) {
@@ -219,14 +212,12 @@ export const MonacoEditor = forwardRef<MonacoEditorRef, MonacoEditorProps>(
             }
         }, [language]);
 
-        // Update theme when the resolved theme changes
         useEffect(() => {
             if (editorRef.current) {
                 monaco.editor.setTheme(theme);
             }
         }, [theme]);
 
-        // Update reactive editor options when the relevant props change
         useEffect(() => {
             editorRef.current?.updateOptions({
                 readOnly: readonly,
@@ -237,7 +228,6 @@ export const MonacoEditor = forwardRef<MonacoEditorRef, MonacoEditorProps>(
             });
         }, [readonly, lineNumbers, wordWrap]);
 
-        // Resize handle logic
         const resizeStateRef = useRef({ isResizing: false, startY: 0, startHeight: 0 });
 
         const handleResizeStart = useCallback((e: React.MouseEvent) => {
@@ -289,5 +279,4 @@ export const MonacoEditor = forwardRef<MonacoEditorRef, MonacoEditorProps>(
 
 MonacoEditor.displayName = 'MonacoEditor';
 
-// Re-export monaco for advanced use cases
 export { monaco };

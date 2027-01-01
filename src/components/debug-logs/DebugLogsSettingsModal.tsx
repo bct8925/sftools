@@ -9,6 +9,9 @@ import {
     deleteDebugLogs,
     deleteAllTraceFlags,
 } from '../../api/salesforce';
+import { ConnectionRun, ConnectionSwitchedError, isStoppedRead } from '../../api/connection-run';
+import { buildBulkDeleteReport } from '../../lib/bulk-delete-report';
+import { getPlatform } from '../../platform';
 import type { SObject } from '../../types/salesforce';
 import { SearchBox, type SearchBoxRenderData } from '../utils-tools/SearchBox';
 import { ButtonIcon } from '../button-icon/ButtonIcon';
@@ -23,32 +26,40 @@ interface DebugLogsSettingsModalProps {
     onClose: () => void;
 }
 
-/**
- * Settings modal for Debug Logs tab
- * Contains trace flag management and cleanup operations
- */
 export function DebugLogsSettingsModal({ onClose }: DebugLogsSettingsModalProps) {
     const { activeConnection, isAuthenticated } = useConnection();
 
-    // Trace flag state
     const [enableForMeLoading, setEnableForMeLoading] = useState(false);
 
-    // Cleanup state
     const [deleteLogsLoading, setDeleteLogsLoading] = useState(false);
     const [deleteFlagsLoading, setDeleteFlagsLoading] = useState(false);
 
     const toast = useToast();
 
-    // Clear state on connection change
     useEffect(() => {
         setEnableForMeLoading(false);
         setDeleteLogsLoading(false);
         setDeleteFlagsLoading(false);
     }, [activeConnection?.id]);
 
+    // LADR: An error toast closes itself, too soon to read which org to check
+    const reportError = useCallback(
+        (toastId: string, error: Error) => {
+            if (isStoppedRead(error)) {
+                toast.dismiss(toastId);
+                return;
+            }
+            toast.update(toastId, error.message, 'error');
+            if (error instanceof ConnectionSwitchedError) {
+                getPlatform().alert(error.message);
+            }
+        },
+        [toast]
+    );
+
     const handleEnableForMe = useCallback(async () => {
         if (!isAuthenticated) {
-            alert('Not authenticated. Please authorize via the connection selector.');
+            getPlatform().alert('Not authenticated. Please authorize via the connection selector.');
             return;
         }
 
@@ -56,15 +67,16 @@ export function DebugLogsSettingsModal({ onClose }: DebugLogsSettingsModalProps)
         setEnableForMeLoading(true);
 
         try {
-            const userId = await getCurrentUserId();
-            await enableTraceFlagForUser(userId);
+            const run = new ConnectionRun({ changesData: true });
+            const userId = await getCurrentUserId(run);
+            await enableTraceFlagForUser(userId, run);
             toast.update(id, 'Trace flag enabled for 30 minutes', 'success');
         } catch (error) {
-            toast.update(id, (error as Error).message, 'error');
+            reportError(id, error as Error);
         } finally {
             setEnableForMeLoading(false);
         }
-    }, [isAuthenticated, toast]);
+    }, [isAuthenticated, reportError]);
 
     const handleUserSelect = useCallback(
         async (user: unknown) => {
@@ -75,10 +87,10 @@ export function DebugLogsSettingsModal({ onClose }: DebugLogsSettingsModalProps)
                 await enableTraceFlagForUser(userObj.Id);
                 toast.update(id, 'Trace flag enabled for 30 minutes', 'success');
             } catch (error) {
-                toast.update(id, (error as Error).message, 'error');
+                reportError(id, error as Error);
             }
         },
-        [toast]
+        [reportError]
     );
 
     const renderUserSearch = useCallback((user: unknown): SearchBoxRenderData => {
@@ -92,27 +104,31 @@ export function DebugLogsSettingsModal({ onClose }: DebugLogsSettingsModalProps)
 
     const handleDeleteFlags = useCallback(async () => {
         if (!isAuthenticated) {
-            alert('Not authenticated. Please authorize via the connection selector.');
+            getPlatform().alert('Not authenticated. Please authorize via the connection selector.');
             return;
         }
 
-        if (!confirm('Delete ALL trace flags? This cannot be undone.')) {
-            return;
-        }
+        const run = new ConnectionRun();
+        const isConfirmed = await getPlatform().confirm(
+            'Delete ALL trace flags? This cannot be undone.'
+        );
+        // LADR: The org can change while the question is open
+        if (!isConfirmed || run.isStopped) return;
 
         const id = toast.show('Deleting trace flags...', 'loading');
         setDeleteFlagsLoading(true);
 
         try {
             const result = await deleteAllTraceFlags();
-            const count = result.deletedCount;
-            toast.update(id, `Deleted ${count} trace flag${count !== 1 ? 's' : ''}`, 'success');
+            const report = buildBulkDeleteReport(result, 'trace flag');
+            toast.update(id, report.summary, report.type);
+            if (report.failureDetails) getPlatform().alert(report.failureDetails);
         } catch (error) {
-            toast.update(id, (error as Error).message, 'error');
+            reportError(id, error as Error);
         } finally {
             setDeleteFlagsLoading(false);
         }
-    }, [isAuthenticated, toast]);
+    }, [isAuthenticated, reportError]);
 
     const formatBytes = (bytes: number): string => {
         if (bytes === 0) return '0 B';
@@ -124,7 +140,7 @@ export function DebugLogsSettingsModal({ onClose }: DebugLogsSettingsModalProps)
 
     const handleDeleteLogs = useCallback(async () => {
         if (!isAuthenticated) {
-            alert('Not authenticated. Please authorize via the connection selector.');
+            getPlatform().alert('Not authenticated. Please authorize via the connection selector.');
             return;
         }
 
@@ -132,7 +148,8 @@ export function DebugLogsSettingsModal({ onClose }: DebugLogsSettingsModalProps)
         setDeleteLogsLoading(true);
 
         try {
-            const stats = await getDebugLogStats();
+            const run = new ConnectionRun();
+            const stats = await getDebugLogStats(run);
 
             if (stats.count === 0) {
                 toast.update(id, 'No logs to delete', 'success');
@@ -140,30 +157,28 @@ export function DebugLogsSettingsModal({ onClose }: DebugLogsSettingsModalProps)
             }
 
             const sizeStr = formatBytes(stats.totalSize);
-            if (
-                !confirm(
-                    `Delete ${stats.count} debug log${stats.count !== 1 ? 's' : ''} (${sizeStr})? This cannot be undone.`
-                )
-            ) {
+            const isConfirmed = await getPlatform().confirm(
+                `Delete ${stats.count} debug log${stats.count !== 1 ? 's' : ''} (${sizeStr})? This cannot be undone.`
+            );
+            if (!isConfirmed) {
                 toast.dismiss(id);
                 return;
             }
 
             toast.update(id, 'Deleting logs...', 'loading');
 
-            const result = await deleteDebugLogs(stats.logIds);
-            const count = result.deletedCount;
-            toast.update(
-                id,
-                `Deleted ${count} log${count !== 1 ? 's' : ''} (${sizeStr})`,
-                'success'
-            );
+            const result = await deleteDebugLogs(stats.logIds, run);
+            const report = buildBulkDeleteReport(result, 'log');
+            // LADR: The size is of all the logs, so it only fits when all were deleted
+            const size = report.type === 'success' ? ` (${sizeStr})` : '';
+            toast.update(id, `${report.summary}${size}`, report.type);
+            if (report.failureDetails) getPlatform().alert(report.failureDetails);
         } catch (error) {
-            toast.update(id, (error as Error).message, 'error');
+            reportError(id, error as Error);
         } finally {
             setDeleteLogsLoading(false);
         }
-    }, [isAuthenticated, toast]);
+    }, [isAuthenticated, reportError]);
 
     return (
         <div className={styles.settingsModal} data-testid="debug-logs-settings-modal">
@@ -177,7 +192,6 @@ export function DebugLogsSettingsModal({ onClose }: DebugLogsSettingsModalProps)
                 />
             </div>
             <div className={styles.content}>
-                {/* Enable Trace Flag Section */}
                 <div className={styles.section}>
                     <h4 className={styles.sectionTitle}>Enable Trace Flag</h4>
                     <button
@@ -200,7 +214,6 @@ export function DebugLogsSettingsModal({ onClose }: DebugLogsSettingsModalProps)
                     />
                 </div>
 
-                {/* Cleanup Section */}
                 <div className={styles.section}>
                     <h4 className={styles.sectionTitle}>Cleanup</h4>
                     <div className={styles.buttonGroup}>

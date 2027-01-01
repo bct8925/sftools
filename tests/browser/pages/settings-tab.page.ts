@@ -7,6 +7,8 @@ export class SettingsTabPage extends BasePage {
     readonly lightThemeRadio: Locator;
     readonly darkThemeRadio: Locator;
 
+    readonly proxyToggle: Locator;
+
     // Connection list elements
     readonly connectionList: Locator;
     readonly connectionItems: Locator;
@@ -28,6 +30,8 @@ export class SettingsTabPage extends BasePage {
         this.systemThemeRadio = page.locator('[data-testid="settings-theme-radio-system"]');
         this.lightThemeRadio = page.locator('[data-testid="settings-theme-radio-light"]');
         this.darkThemeRadio = page.locator('[data-testid="settings-theme-radio-dark"]');
+
+        this.proxyToggle = page.getByLabel('Enable Local Proxy');
 
         // Connection list
         this.connectionList = page.locator('[data-testid="settings-connection-list"]');

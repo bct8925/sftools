@@ -1,13 +1,9 @@
-// Fetch routing and proxy connection utilities
-
 import { getActiveConnectionId, triggerAuthExpired } from '../auth/auth';
 import { debugInfo } from '../lib/debug';
+import { buildMaybeSentMessage } from '../lib/maybe-sent';
 import { getPlatform } from '../platform';
 
-// Test extension ID used by headless test mode
 const TEST_EXTENSION_ID = 'test-extension-id';
-
-// --- Types ---
 
 export interface FetchOptions {
     method?: string;
@@ -24,64 +20,15 @@ export interface FetchResponse {
     authExpired?: boolean;
     connectionId?: string;
     headers?: Record<string, string>;
+    /** LADR: The proxy got the request but gave no answer from Salesforce: never send it again */
+    maybeSent?: boolean;
 }
 
-// --- Proxy Connection State ---
-let PROXY_CONNECTED = false;
-
-export function setProxyConnected(connected: boolean): void {
-    PROXY_CONNECTED = connected;
-}
-
-/**
- * Helper to handle auth expiration from background responses
- */
 function handleAuthExpired(response: FetchResponse, connectionId: string | null): FetchResponse {
     if (response.authExpired) {
         triggerAuthExpired(response.connectionId || connectionId || undefined);
     }
     return response;
-}
-
-/**
- * Host fetch (Chrome background service worker, or the VS Code extension host).
- * Requests made by the host are not subject to page CORS rules.
- */
-export async function extensionFetch(
-    url: string,
-    options: FetchOptions = {},
-    connectionId: string | null = null
-): Promise<FetchResponse> {
-    const connId = connectionId || getActiveConnectionId();
-    const response = await getPlatform().sendMessage<FetchResponse>({
-        type: 'fetch',
-        url,
-        options,
-        connectionId: connId,
-    });
-    return handleAuthExpired(response, connId);
-}
-
-/**
- * Fetch via native proxy (bypasses all CORS restrictions)
- */
-export async function proxyFetch(url: string, options: FetchOptions = {}): Promise<FetchResponse> {
-    if (typeof chrome !== 'undefined' && chrome.runtime) {
-        const connId = getActiveConnectionId();
-        debugInfo('[proxyFetch]', options.method || 'GET', url);
-
-        const response = (await chrome.runtime.sendMessage({
-            type: 'proxyFetch',
-            url,
-            method: options.method,
-            headers: options.headers,
-            body: options.body,
-            connectionId: connId,
-        })) as FetchResponse;
-
-        return handleAuthExpired(response, connId);
-    }
-    throw new Error('Proxy fetch requires extension context');
 }
 
 /**
@@ -93,7 +40,6 @@ function isExtensionContext(): boolean {
     if (typeof chrome === 'undefined' || !chrome.runtime) {
         return false;
     }
-    // The mock sets id to TEST_EXTENSION_ID
     return chrome.runtime.id !== TEST_EXTENSION_ID;
 }
 
@@ -130,49 +76,40 @@ async function directFetch(url: string, options: FetchOptions = {}): Promise<Fet
 }
 
 /**
- * Detect proxy connectivity errors (not Salesforce API errors).
- * These indicate the proxy itself is unavailable, not that the API request failed.
+ * Make a request to Salesforce. The host picks the route: the Chrome service worker uses the
+ * proxy when it is connected and fetches directly otherwise; the VS Code extension host
+ * always fetches directly. Host requests are not subject to page CORS rules.
  */
-function isProxyConnectionError(response: FetchResponse): boolean {
-    // No HTTP status or status 0 with an error message indicates transport failure
-    if (response.status === 0 && response.error) return true;
-
-    // Known proxy disconnect error messages
-    const proxyErrors = ['Proxy not connected', 'Native host disconnected', 'Request timeout'];
-    if (response.error && proxyErrors.some(msg => response.error!.includes(msg))) return true;
-
-    return false;
-}
-
-/**
- * Smart fetch: uses proxy if available, falls back to extensionFetch.
- * If the proxy returns a connectivity error, disables proxy and retries via extension.
- * In VS Code there is no proxy: the extension host makes every request directly.
- */
-export async function smartFetch(url: string, options: FetchOptions = {}): Promise<FetchResponse> {
-    // In headless test mode, use direct fetch
+export async function smartFetch(
+    url: string,
+    options: FetchOptions = {},
+    // LADR: The caller already built the URL and token, so keep their connection: the user can
+    // switch orgs while the request waits
+    connectionId: string | null = getActiveConnectionId()
+): Promise<FetchResponse> {
     if (!isExtensionContext()) {
         return directFetch(url, options);
     }
 
-    if (getPlatform().kind === 'vscode') {
-        return extensionFetch(url, options);
-    }
+    try {
+        const response = await getPlatform().sendMessage<FetchResponse>({
+            type: 'fetch',
+            url,
+            options,
+            connectionId,
+        });
+        return handleAuthExpired(response, connectionId);
+    } catch (error) {
+        // LADR: In VS Code a rejection is the host's own error. In Chrome the request may have
+        // reached the service worker, and left it, before the channel failed
+        if (getPlatform().kind === 'vscode') throw error;
 
-    if (PROXY_CONNECTED) {
-        try {
-            const response = await proxyFetch(url, options);
-            if (isProxyConnectionError(response)) {
-                debugInfo('[smartFetch] Proxy connection error, falling back to extension fetch');
-                PROXY_CONNECTED = false;
-                return extensionFetch(url, options);
-            }
-            return response;
-        } catch {
-            debugInfo('[smartFetch] Proxy fetch threw, falling back to extension fetch');
-            PROXY_CONNECTED = false;
-            return extensionFetch(url, options);
-        }
+        debugInfo('[smartFetch] No answer from the service worker:', error);
+        return {
+            success: false,
+            status: 0,
+            maybeSent: true,
+            error: buildMaybeSentMessage('The extension stopped before answering'),
+        };
     }
-    return extensionFetch(url, options);
 }

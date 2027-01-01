@@ -1,15 +1,9 @@
-// Debug Logs - Trace flag and debug log management
-
-import type { QueryResult } from '../types/salesforce';
-import { getInstanceUrl, getAuthorizationHeader } from '../auth/auth';
+import type { BulkDeleteResult, QueryResult } from '../types/salesforce';
 import { getNowISO, getISODateFromNow, getFutureDate } from '../lib/date-utils';
 import { API_VERSION } from './constants';
-import { smartFetch } from './fetch';
+import { bulkDeleteTooling } from './bulk-delete';
+import { ConnectionRun } from './connection-run';
 import { salesforceRequest } from './salesforce-request';
-
-// ============================================================
-// Constants
-// ============================================================
 
 const DEBUG_LEVEL_NAME = 'SFTOOLS_DEBUG';
 
@@ -23,10 +17,6 @@ const DEBUG_LEVELS = {
     Visualforce: 'INFO',
     Workflow: 'INFO',
 };
-
-// ============================================================
-// Interfaces
-// ============================================================
 
 interface DebugLevel {
     Id: string;
@@ -51,9 +41,6 @@ export interface DebugLogStats {
     logIds: string[];
 }
 
-/**
- * Debug log entry for the log viewer table
- */
 export interface DebugLogEntry {
     Id: string;
     LogUser: { Name: string };
@@ -64,48 +51,13 @@ export interface DebugLogEntry {
     StartTime: string;
 }
 
-// ============================================================
-// Private Helpers
-// ============================================================
-
-/**
- * Bulk delete records using Tooling API composite endpoint
- * Batches deletes into groups of 25 (Tooling API composite limit)
- */
-async function bulkDeleteTooling(sobjectType: string, ids: string[]): Promise<number> {
-    let deletedCount = 0;
-    const batchSize = 25;
-
-    for (let i = 0; i < ids.length; i += batchSize) {
-        const batch = ids.slice(i, i + batchSize);
-        const compositeRequest = {
-            allOrNone: false,
-            compositeRequest: batch.map((id, idx) => ({
-                method: 'DELETE',
-                url: `/services/data/v${API_VERSION}/tooling/sobjects/${sobjectType}/${id}`,
-                referenceId: `delete_${idx}`,
-            })),
-        };
-
-        await salesforceRequest(`/services/data/v${API_VERSION}/tooling/composite`, {
-            method: 'POST',
-            body: JSON.stringify(compositeRequest),
-        });
-        deletedCount += batch.length;
-    }
-
-    return deletedCount;
-}
-
-/**
- * Find or create a DebugLevel with our desired log levels
- */
-async function getOrCreateDebugLevel(): Promise<string> {
+async function getOrCreateDebugLevel(run: ConnectionRun): Promise<string> {
     const query = encodeURIComponent(
         `SELECT Id FROM DebugLevel WHERE DeveloperName = '${DEBUG_LEVEL_NAME}'`
     );
     const response = await salesforceRequest<QueryResult<DebugLevel>>(
-        `/services/data/v${API_VERSION}/tooling/query/?q=${query}`
+        `/services/data/v${API_VERSION}/tooling/query/?q=${query}`,
+        { run }
     );
 
     if (response.json?.records && response.json.records.length > 0) {
@@ -115,6 +67,7 @@ async function getOrCreateDebugLevel(): Promise<string> {
     const createResponse = await salesforceRequest<{ id: string }>(
         `/services/data/v${API_VERSION}/tooling/sobjects/DebugLevel`,
         {
+            run,
             method: 'POST',
             body: JSON.stringify({
                 DeveloperName: DEBUG_LEVEL_NAME,
@@ -127,15 +80,7 @@ async function getOrCreateDebugLevel(): Promise<string> {
     return createResponse.json?.id ?? '';
 }
 
-// ============================================================
-// Public Functions
-// ============================================================
-
-/**
- * Ensure a TraceFlag exists for the current user with correct debug level
- * Exported for use by executeAnonymousApex in salesforce.ts
- */
-export async function ensureTraceFlag(userId: string): Promise<string> {
+export async function ensureTraceFlag(userId: string, run = new ConnectionRun()): Promise<string> {
     const now = getNowISO();
     const expirationThresholdMs = getFutureDate(5).getTime();
 
@@ -143,7 +88,8 @@ export async function ensureTraceFlag(userId: string): Promise<string> {
         `SELECT Id, DebugLevelId, DebugLevel.DeveloperName, ExpirationDate FROM TraceFlag WHERE TracedEntityId = '${userId}' AND LogType = 'USER_DEBUG' AND ExpirationDate > ${now}`
     );
     const response = await salesforceRequest<QueryResult<TraceFlag>>(
-        `/services/data/v${API_VERSION}/tooling/query/?q=${query}`
+        `/services/data/v${API_VERSION}/tooling/query/?q=${query}`,
+        { run }
     );
 
     if (response.json?.records && response.json.records.length > 0) {
@@ -157,12 +103,13 @@ export async function ensureTraceFlag(userId: string): Promise<string> {
 
         const debugLevelId = hasCorrectDebugLevel
             ? existing.DebugLevelId
-            : await getOrCreateDebugLevel();
+            : await getOrCreateDebugLevel(run);
         const newExpiration = getISODateFromNow(30);
 
         await salesforceRequest(
             `/services/data/v${API_VERSION}/tooling/sobjects/TraceFlag/${existing.Id}`,
             {
+                run,
                 method: 'PATCH',
                 body: JSON.stringify({
                     ExpirationDate: newExpiration,
@@ -174,13 +121,14 @@ export async function ensureTraceFlag(userId: string): Promise<string> {
         return existing.Id;
     }
 
-    const debugLevelId = await getOrCreateDebugLevel();
+    const debugLevelId = await getOrCreateDebugLevel(run);
     const startDate = getNowISO();
     const expirationDate = getISODateFromNow(30);
 
     const createResponse = await salesforceRequest<{ id: string }>(
         `/services/data/v${API_VERSION}/tooling/sobjects/TraceFlag`,
         {
+            run,
             method: 'POST',
             body: JSON.stringify({
                 TracedEntityId: userId,
@@ -195,16 +143,13 @@ export async function ensureTraceFlag(userId: string): Promise<string> {
     return createResponse.json?.id ?? '';
 }
 
-/**
- * Get the latest anonymous apex debug log
- * Exported for use by executeAnonymousApex in salesforce.ts
- */
-export async function getLatestAnonymousLog(): Promise<string | null> {
+export async function getLatestAnonymousLog(run = new ConnectionRun()): Promise<string | null> {
     const query = encodeURIComponent(
         `SELECT Id, LogLength, Status FROM ApexLog WHERE Operation LIKE '%executeAnonymous/' ORDER BY StartTime DESC LIMIT 1`
     );
     const response = await salesforceRequest<QueryResult<ApexLog>>(
-        `/services/data/v${API_VERSION}/tooling/query/?q=${query}`
+        `/services/data/v${API_VERSION}/tooling/query/?q=${query}`,
+        { run }
     );
 
     if (!response.json?.records || response.json.records.length === 0) {
@@ -212,28 +157,25 @@ export async function getLatestAnonymousLog(): Promise<string | null> {
     }
 
     const logId = response.json.records[0].Id;
-    return getLogBody(logId);
+    return getLogBody(logId, run);
 }
 
-/**
- * Get debug log statistics (count, total size, and IDs)
- * Handles pagination to get all records beyond the 2000 limit
- */
-export async function getDebugLogStats(): Promise<DebugLogStats> {
+/** Handles pagination to get all records beyond the 2000 limit */
+export async function getDebugLogStats(run = new ConnectionRun()): Promise<DebugLogStats> {
     const allRecords: { Id: string; LogLength: number }[] = [];
 
-    // Initial query
     const query = encodeURIComponent('SELECT Id, LogLength FROM ApexLog');
     let response = await salesforceRequest<QueryResult<{ Id: string; LogLength: number }>>(
-        `/services/data/v${API_VERSION}/tooling/query/?q=${query}`
+        `/services/data/v${API_VERSION}/tooling/query/?q=${query}`,
+        { run }
     );
 
     allRecords.push(...(response.json?.records ?? []));
 
-    // Handle pagination
     while (response.json?.nextRecordsUrl) {
         response = await salesforceRequest<QueryResult<{ Id: string; LogLength: number }>>(
-            response.json.nextRecordsUrl
+            response.json.nextRecordsUrl,
+            { run }
         );
         allRecords.push(...(response.json?.records ?? []));
     }
@@ -245,40 +187,33 @@ export async function getDebugLogStats(): Promise<DebugLogStats> {
     };
 }
 
-/**
- * Delete specific ApexLog records by ID
- */
-export async function deleteDebugLogs(logIds: string[]): Promise<{ deletedCount: number }> {
-    if (logIds.length === 0) {
-        return { deletedCount: 0 };
-    }
-
-    const deletedCount = await bulkDeleteTooling('ApexLog', logIds);
-    return { deletedCount };
+export async function deleteDebugLogs(
+    logIds: string[],
+    run = new ConnectionRun()
+): Promise<BulkDeleteResult> {
+    return bulkDeleteTooling('ApexLog', logIds, run);
 }
 
-/**
- * Delete all ApexLog records
- * @deprecated Use getDebugLogStats() + deleteDebugLogs() for better UX
- */
-export async function deleteAllDebugLogs(): Promise<{ deletedCount: number }> {
-    const stats = await getDebugLogStats();
-    return deleteDebugLogs(stats.logIds);
+/** @deprecated Use getDebugLogStats() + deleteDebugLogs() for better UX */
+export async function deleteAllDebugLogs(): Promise<BulkDeleteResult> {
+    const run = new ConnectionRun({ changesData: true });
+    const stats = await getDebugLogStats(run);
+    return deleteDebugLogs(stats.logIds, run);
 }
 
-/**
- * Enable trace flag for a user (30 minutes)
- */
-export async function enableTraceFlagForUser(userId: string): Promise<string> {
+export async function enableTraceFlagForUser(
+    userId: string,
+    run = new ConnectionRun({ changesData: true })
+): Promise<string> {
     const now = getNowISO();
     const thirtyMinutesFromNow = getISODateFromNow(30);
 
-    // Check for existing trace flag
     const query = encodeURIComponent(
         `SELECT Id, DebugLevelId, ExpirationDate FROM TraceFlag WHERE TracedEntityId = '${userId}' AND LogType = 'USER_DEBUG' AND DebugLevel.DeveloperName = '${DEBUG_LEVEL_NAME}'`
     );
     const response = await salesforceRequest<QueryResult<TraceFlag>>(
-        `/services/data/v${API_VERSION}/tooling/query/?q=${query}`
+        `/services/data/v${API_VERSION}/tooling/query/?q=${query}`,
+        { run }
     );
 
     if (response.json?.records && response.json.records.length > 0) {
@@ -287,6 +222,7 @@ export async function enableTraceFlagForUser(userId: string): Promise<string> {
         await salesforceRequest(
             `/services/data/v${API_VERSION}/tooling/sobjects/TraceFlag/${existing.Id}`,
             {
+                run,
                 method: 'PATCH',
                 body: JSON.stringify({
                     StartDate: now,
@@ -297,11 +233,11 @@ export async function enableTraceFlagForUser(userId: string): Promise<string> {
         return existing.Id;
     }
 
-    // Create new trace flag
-    const debugLevelId = await getOrCreateDebugLevel();
+    const debugLevelId = await getOrCreateDebugLevel(run);
     const createResponse = await salesforceRequest<{ id: string }>(
         `/services/data/v${API_VERSION}/tooling/sobjects/TraceFlag`,
         {
+            run,
             method: 'POST',
             body: JSON.stringify({
                 TracedEntityId: userId,
@@ -315,56 +251,40 @@ export async function enableTraceFlagForUser(userId: string): Promise<string> {
     return createResponse.json?.id ?? '';
 }
 
-/**
- * Delete all TraceFlag records
- */
-export async function deleteAllTraceFlags(): Promise<{ deletedCount: number }> {
+export async function deleteAllTraceFlags(): Promise<BulkDeleteResult> {
+    const run = new ConnectionRun({ changesData: true });
     const query = encodeURIComponent('SELECT Id FROM TraceFlag');
     const response = await salesforceRequest<QueryResult<{ Id: string }>>(
-        `/services/data/v${API_VERSION}/tooling/query/?q=${query}`
+        `/services/data/v${API_VERSION}/tooling/query/?q=${query}`,
+        { run }
     );
 
     const flagIds = (response.json?.records ?? []).map(f => f.Id);
-    if (flagIds.length === 0) {
-        return { deletedCount: 0 };
-    }
-
-    const deletedCount = await bulkDeleteTooling('TraceFlag', flagIds);
-    return { deletedCount };
+    return bulkDeleteTooling('TraceFlag', flagIds, run);
 }
 
-// ============================================================
-// Log Viewer Functions
-// ============================================================
-
-/**
- * Get debug logs created since a specific time
- * Results ordered by StartTime descending (newest first)
- */
-export async function getDebugLogsSince(sinceISO: string): Promise<DebugLogEntry[]> {
+export async function getDebugLogsSince(
+    sinceISO: string,
+    run?: ConnectionRun
+): Promise<DebugLogEntry[]> {
     const query = encodeURIComponent(
         `SELECT Id, LogUser.Name, LogLength, Operation, Request, Status, StartTime FROM ApexLog WHERE StartTime >= ${sinceISO} ORDER BY StartTime DESC`
     );
     const response = await salesforceRequest<QueryResult<DebugLogEntry>>(
-        `/services/data/v${API_VERSION}/tooling/query/?q=${query}`
+        `/services/data/v${API_VERSION}/tooling/query/?q=${query}`,
+        { run }
     );
 
     return response.json?.records ?? [];
 }
 
-/**
- * Get the body content of a specific debug log
- * Uses smartFetch directly since the response is plain text, not JSON
- */
-export async function getLogBody(logId: string): Promise<string> {
-    const url = `${getInstanceUrl()}/services/data/v${API_VERSION}/tooling/sobjects/ApexLog/${logId}/Body`;
-    const response = await smartFetch(url, {
-        method: 'GET',
-        headers: {
-            Authorization: getAuthorizationHeader(),
-            Accept: 'text/plain',
-        },
-    });
+/** LADR: Sends through the run directly since the response is plain text, not JSON */
+export async function getLogBody(logId: string, run = new ConnectionRun()): Promise<string> {
+    const response = await run.send(
+        `/services/data/v${API_VERSION}/tooling/sobjects/ApexLog/${logId}/Body`,
+        { method: 'GET', headers: { Accept: 'text/plain' } }
+    );
+    run.assertActive();
 
     if (!response.success) {
         throw new Error(response.error || 'Failed to fetch log body');

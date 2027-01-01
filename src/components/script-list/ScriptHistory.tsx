@@ -1,4 +1,3 @@
-// ScriptHistory - Generic history/favorites modal component
 import {
     useState,
     useMemo,

@@ -11,6 +11,7 @@ The `auth/` directory contains authentication, OAuth flow, and multi-connection 
 ```
 auth/
 ├── auth.ts                # Multi-connection storage and state
+├── connection-store.ts    # The only writer of the saved Connections (Web Lock)
 ├── start-authorization.ts # OAuth flow initiation
 ├── pkce.ts                # PKCE verifier and S256 challenge
 └── oauth-credentials.ts   # OAuth client configuration
@@ -57,6 +58,11 @@ import {
   // Auth expiration handling
   onAuthExpired,
   triggerAuthExpired,
+  onActiveConnectionRemoved,
+
+  // For React, which reads the active connection from here and keeps no copy
+  getActiveConnection,
+  subscribeToActiveConnection,
 
   // Migration utilities
   migrateFromSingleConnection,
@@ -77,7 +83,7 @@ Each sftools instance maintains isolated auth state in memory for fast synchrono
 // Module-level variables (cached)
 let ACCESS_TOKEN = '';
 let INSTANCE_URL = '';
-let ACTIVE_CONNECTION_ID: string | null = null;
+let ACTIVE_CONNECTION: SalesforceConnection | null = null;
 
 // Synchronous access (no async calls needed)
 const token = getAccessToken();      // Returns cached token
@@ -86,6 +92,10 @@ const url = getInstanceUrl();        // Returns cached instance URL
 const authenticated = isAuthenticated(); // Returns !!(ACCESS_TOKEN && INSTANCE_URL)
 const connectionId = getActiveConnectionId(); // Returns active connection ID
 ```
+
+#### Changing saved Connections
+
+Every write goes through `connection-store.ts` (`changeConnections`, `changeConnection`), from pages and the service worker alike. Never `storage.set({ connections })` elsewhere: the whole list is rewritten, so an unlocked write can undo another, such as a refreshed token. The change function is synchronous so the lock is never held across a network call or taken twice. In VS Code nothing is written (the sf CLI owns the Connections). jsdom has no Web Locks; tests use `tests/unit/mocks/locks.ts`.
 
 #### Connection Storage Schema
 
@@ -120,7 +130,7 @@ const connections = await loadConnections();
 
 // Set active connection (updates module state)
 setActiveConnection(connection);
-// Updates ACCESS_TOKEN, INSTANCE_URL, ACTIVE_CONNECTION_ID
+// Updates ACCESS_TOKEN, INSTANCE_URL, ACTIVE_CONNECTION
 
 // Add new connection
 const newConnection = await addConnection({
@@ -225,7 +235,7 @@ await startAuthorization(
 #### Flow Details
 
 1. **Domain Detection**: Uses provided domain or detects from active tab URL
-2. **Flow Selection**: Code flow (PKCE) when the proxy is connected, or when the user grants optional Salesforce host access (`ensureSalesforceHostAccess` in `src/lib/host-access.ts`, asked once from the click). DPoP and Bearer never fall back to the implicit flow: without either route `startAuthorization` throws `NoSignInRouteError`; sign-in buttons call `startAuthorizationWithLegacyOffer`, which then offers a Legacy sign-in on the spot, so a session type change can't silently not apply. A **Legacy** session never asks for site access (it can be granted but blocked, e.g. by an admin `runtime_blocked_hosts` policy): code flow through the proxy, otherwise implicit, like sign-in before DPoP. Its token requests (exchange and refresh) also go only through the proxy (`proxyOnly`)
+2. **Flow Selection**: Code flow (PKCE) when the proxy is connected, or when the user grants optional Salesforce host access (`ensureSalesforceHostAccess` in `src/lib/host-access.ts`, asked once from the click) and the service worker confirms the token endpoint answers (`checkTokenEndpoint`), since granted access can still be blocked by an admin `runtime_blocked_hosts` policy. DPoP and Bearer never fall back to the implicit flow: without either route `startAuthorization` throws `NoSignInRouteError`; sign-in buttons call `startAuthorizationWithLegacyOffer`, which then offers a Legacy sign-in on the spot, so a session type change can't silently not apply. A **Legacy** session never asks for site access (it can be granted but blocked, e.g. by an admin `runtime_blocked_hosts` policy): code flow through the proxy, otherwise implicit, like sign-in before DPoP. Its token requests (exchange and refresh) also go only through the proxy (`proxyOnly`)
 3. **Client ID**: Uses override or falls back to connection's clientId or manifest default
 4. **State Generation**: Generates CSRF state parameter via `generateOAuthState()`
 5. **Pending Auth**: Stores parameters via `setPendingAuth()` for callback
@@ -358,17 +368,15 @@ Auth module automatically syncs across instances via storage listeners:
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
 
-  if (changes.connections?.newValue && ACTIVE_CONNECTION_ID) {
-    const updatedConnections = changes.connections.newValue;
-    const activeConn = updatedConnections.find(c => c.id === ACTIVE_CONNECTION_ID);
+  if (changes.connections && ACTIVE_CONNECTION) {
+    const updatedConnections = changes.connections.newValue ?? [];
+    const { id, label } = ACTIVE_CONNECTION;
+    const savedConnection = updatedConnections.find(c => c.id === id) ?? null;
 
-    if (activeConn) {
-      // Token was refreshed - update module state
-      ACCESS_TOKEN = activeConn.accessToken;
-      INSTANCE_URL = activeConn.instanceUrl;
-    } else {
-      // Connection was removed - trigger auth expired
-      triggerAuthExpired();
+    // Takes over a refreshed token, or disconnects when the connection was removed
+    setActiveConnection(savedConnection);
+    if (!savedConnection) {
+      connectionRemovedCallback?.(label);
     }
   }
 });

@@ -12,7 +12,7 @@ function webLink(target: EventTarget | null): HTMLAnchorElement | null {
 }
 
 /**
- * - Web links open through the host. A plain click opens VS Code's integrated browser
+ * - LADR: Web links open through the host. A plain click opens VS Code's integrated browser
  *   (signed in to the org); Cmd/Ctrl-click or a middle click opens the system browser.
  *   VS Code's webview also handles link clicks itself, on the same window, and doesn't
  *   check defaultPrevented, so this runs in the capture phase and stops propagation;

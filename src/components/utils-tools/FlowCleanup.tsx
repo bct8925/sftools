@@ -1,6 +1,9 @@
 import { useState, useCallback, useEffect } from 'react';
 import { useConnection } from '../../contexts/ConnectionContext';
 import { searchFlows, getFlowVersions, deleteInactiveFlowVersions } from '../../api/salesforce';
+import { ConnectionRun, isStoppedRead } from '../../api/connection-run';
+import { buildBulkDeleteReport } from '../../lib/bulk-delete-report';
+import { getPlatform } from '../../platform';
 import type { SObject } from '../../types/salesforce';
 import { SearchBox, type SearchBoxRenderData } from './SearchBox';
 import sharedStyles from './utils-tools.module.css';
@@ -15,16 +18,8 @@ interface FlowVersion extends SObject {
     VersionNumber: number;
 }
 
-interface DeleteResult {
-    deletedCount: number;
-}
-
 type StatusType = 'loading' | 'success' | 'error';
 
-/**
- * Flow Version Cleanup Tool.
- * Searches flows and deletes inactive flow versions to reduce metadata size.
- */
 export function FlowCleanup() {
     const { activeConnection } = useConnection();
 
@@ -37,7 +32,6 @@ export function FlowCleanup() {
         message: string;
     } | null>(null);
 
-    // Clear state on connection change
     useEffect(() => {
         setSelectedFlowId(null);
         setSelectedFlowName(null);
@@ -59,6 +53,7 @@ export function FlowCleanup() {
             setShowVersions(true);
             setStatus(null);
         } catch (error) {
+            if (isStoppedRead(error)) return;
             setStatus({ type: 'error', message: (error as Error).message });
             setShowVersions(false);
         }
@@ -68,19 +63,29 @@ export function FlowCleanup() {
         const inactiveVersions = versions.filter(v => v.Status !== 'Active');
         if (inactiveVersions.length === 0) return;
 
-        if (!confirm(`Delete ${inactiveVersions.length} inactive flow version(s)?`)) return;
+        const run = new ConnectionRun();
+        const isConfirmed = await getPlatform().confirm(
+            `Delete ${inactiveVersions.length} inactive flow version(s)?`
+        );
+        // LADR: The org can change while the question is open
+        if (!isConfirmed || run.isStopped) return;
 
         setStatus({ type: 'loading', message: 'Deleting versions...' });
 
         try {
             const versionIds = inactiveVersions.map(v => v.Id);
-            const result = (await deleteInactiveFlowVersions(versionIds)) as DeleteResult;
-            const count = result.deletedCount;
-            setStatus({
-                type: 'success',
-                message: `Deleted ${count} version${count !== 1 ? 's' : ''}`,
+            const result = await deleteInactiveFlowVersions(versionIds);
+            const report = buildBulkDeleteReport(result, 'version', versionId => {
+                const version = inactiveVersions.find(v => v.Id === versionId);
+                return `Version ${version?.VersionNumber}`;
             });
-            setShowVersions(false);
+            setStatus({ type: report.type, message: report.summary });
+
+            // LADR: Keep the versions that failed on screen, so the user can try them again
+            const failedIds = new Set(result.failures.map(failure => failure.id));
+            setVersions(versions.filter(v => v.Status === 'Active' || failedIds.has(v.Id)));
+            setShowVersions(failedIds.size > 0);
+            if (report.failureDetails) getPlatform().alert(report.failureDetails);
         } catch (error) {
             setStatus({ type: 'error', message: (error as Error).message });
         }

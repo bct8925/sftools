@@ -32,6 +32,9 @@ import {
     removeConnection,
     findConnectionByInstance,
     onAuthExpired,
+    onActiveConnectionRemoved,
+    getActiveConnection,
+    subscribeToActiveConnection,
     triggerAuthExpired,
     setPendingAuth,
     validateOAuthState,
@@ -42,7 +45,6 @@ import {
     getSessionLabel,
 } from '../../../src/auth/auth.js';
 import {
-    saveConnections,
     consumePendingAuth,
     loadAuthTokens,
     loadCustomConnectedApp,
@@ -176,17 +178,6 @@ describe('auth', () => {
             const connections = await loadConnections();
 
             expect(connections).toEqual(mockConnections);
-        });
-    });
-
-    describe('saveConnections', () => {
-        it('saves connections to storage', async () => {
-            const connections = [createMockConnection()];
-
-            await saveConnections(connections);
-
-            const storage = chrome._getStorageData();
-            expect(storage.connections).toEqual(connections);
         });
     });
 
@@ -902,17 +893,42 @@ describe('auth', () => {
             expect(getInstanceUrl()).toBe('https://updated.salesforce.com');
         });
 
-        it('triggers auth expired when active connection is removed', async () => {
-            const callback = vi.fn();
-            onAuthExpired(callback);
-            const connection = createMockConnection({ id: 'to-be-removed' });
+        it('tells subscribers about every change until they unsubscribe', async () => {
+            // Setup
+            const connection = createMockConnection({ id: 'active-conn' });
+            const seenTokens: (string | undefined)[] = [];
+            const unsubscribe = subscribeToActiveConnection(() =>
+                seenTokens.push(getActiveConnection()?.accessToken)
+            );
+
+            // Test
+            setActiveConnection(connection);
+            await chrome.storage.local.set({
+                connections: [{ ...connection, accessToken: 'refreshed' }],
+            });
+            await chrome.storage.local.set({ connections: [] });
+            unsubscribe();
+            setActiveConnection(connection);
+
+            // Asserts
+            expect(seenTokens).toEqual([connection.accessToken, 'refreshed', undefined]);
+        });
+
+        it('disconnects and reports it when the active connection is removed', async () => {
+            const expired = vi.fn();
+            const removed = vi.fn(() => expect(isAuthenticated()).toBe(false));
+            onAuthExpired(expired);
+            onActiveConnectionRemoved(removed);
+            const connection = createMockConnection({ id: 'to-be-removed', label: 'Old' });
             chromeMock._setStorageData({ connections: [connection] });
             setActiveConnection(connection);
 
             // Remove connection via storage.set to trigger listeners
             await chrome.storage.local.set({ connections: [] });
 
-            expect(callback).toHaveBeenCalledWith('to-be-removed', undefined);
+            expect(removed).toHaveBeenCalledExactlyOnceWith('Old');
+            expect(expired).not.toHaveBeenCalled();
+            expect(getActiveConnectionId()).toBeNull();
         });
 
         it('ignores storage changes from non-local areas', async () => {

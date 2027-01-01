@@ -26,6 +26,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { answerDeleted } from '../mocks/salesforce';
 
 // Mock dependencies
 vi.mock('../../../src/api/salesforce-request.js', () => ({
@@ -37,6 +38,9 @@ vi.mock('../../../src/api/fetch.js', () => ({
 }));
 
 vi.mock('../../../src/auth/auth.js', () => ({
+    getActiveConnectionId: vi.fn(),
+    getActiveConnectionLabel: vi.fn(),
+    getConnectionSwitchSignal: vi.fn(() => new AbortController().signal),
     getAuthorizationHeader: vi.fn(),
     getInstanceUrl: vi.fn(),
 }));
@@ -115,15 +119,18 @@ describe('debug-logs', () => {
             await getDebugLogsSince(sinceISO);
 
             expect(salesforceRequest).toHaveBeenCalledWith(
-                expect.stringContaining('/tooling/query/')
+                expect.stringContaining('/tooling/query/'),
+                expect.anything()
             );
             // Check the query includes the date filter
             expect(salesforceRequest).toHaveBeenCalledWith(
-                expect.stringContaining(encodeURIComponent('StartTime >='))
+                expect.stringContaining(encodeURIComponent('StartTime >=')),
+                expect.anything()
             );
             // Check it orders by StartTime DESC
             expect(salesforceRequest).toHaveBeenCalledWith(
-                expect.stringContaining(encodeURIComponent('ORDER BY StartTime DESC'))
+                expect.stringContaining(encodeURIComponent('ORDER BY StartTime DESC')),
+                expect.anything()
             );
         });
 
@@ -162,7 +169,8 @@ describe('debug-logs', () => {
                     headers: expect.objectContaining({
                         Authorization: 'Bearer test-token',
                     }),
-                })
+                }),
+                undefined
             );
         });
 
@@ -215,7 +223,8 @@ describe('debug-logs', () => {
             expect(result).toBe('TF001');
             expect(salesforceRequest).toHaveBeenCalledTimes(1);
             expect(salesforceRequest).toHaveBeenCalledWith(
-                expect.stringContaining('/tooling/query/')
+                expect.stringContaining('/tooling/query/'),
+                { run: expect.anything() }
             );
         });
 
@@ -369,7 +378,8 @@ describe('debug-logs', () => {
 
             expect(result).toBe(logBody);
             expect(salesforceRequest).toHaveBeenCalledWith(
-                expect.stringContaining('executeAnonymous')
+                expect.stringContaining('executeAnonymous'),
+                { run: expect.anything() }
             );
         });
 
@@ -476,7 +486,7 @@ describe('debug-logs', () => {
         });
 
         it('DL-U-015: deletes logs in batches of 25', async () => {
-            salesforceRequest.mockResolvedValue({});
+            salesforceRequest.mockImplementation(answerDeleted);
 
             const result = await deleteDebugLogs(['07L001', '07L002', '07L003']);
 
@@ -492,7 +502,7 @@ describe('debug-logs', () => {
         });
 
         it('DL-U-016: handles multiple batches', async () => {
-            salesforceRequest.mockResolvedValue({});
+            salesforceRequest.mockImplementation(answerDeleted);
 
             const logIds = Array.from({ length: 50 }, (_, i) => `07L${String(i).padStart(3, '0')}`);
             const result = await deleteDebugLogs(logIds);
@@ -513,7 +523,7 @@ describe('debug-logs', () => {
                         ],
                     },
                 })
-                .mockResolvedValueOnce({});
+                .mockImplementationOnce(answerDeleted);
 
             const result = await deleteAllDebugLogs();
 
@@ -603,7 +613,7 @@ describe('debug-logs', () => {
                         records: [{ Id: 'TF001' }, { Id: 'TF002' }],
                     },
                 })
-                .mockResolvedValueOnce({});
+                .mockImplementationOnce(answerDeleted);
 
             const result = await deleteAllTraceFlags();
 

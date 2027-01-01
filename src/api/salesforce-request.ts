@@ -1,15 +1,7 @@
-// Salesforce REST API request wrapper
-
-import {
-    getAuthorizationHeader,
-    getInstanceUrl,
-    getActiveConnectionId,
-    triggerAuthExpired,
-} from '../auth/auth';
-import { smartFetch, type FetchResponse } from './fetch';
+import { triggerAuthExpired } from '../auth/auth';
+import { ConnectionRun } from './connection-run';
+import type { FetchResponse } from './fetch';
 import { isCorsError, showCorsErrorModal } from './cors-detection';
-
-// --- Types ---
 
 interface SalesforceRequestOptions {
     method?: string;
@@ -17,6 +9,12 @@ interface SalesforceRequestOptions {
     body?: string;
     params?: Record<string, string>;
     responseType?: 'json' | 'text';
+    /** The run this request is a step of. A request on its own is a run of one. */
+    run?: ConnectionRun;
+    /** LADR: Return a successful answer even if the run stopped meanwhile, to learn what to undo */
+    keepLateAnswer?: boolean;
+    /** Return a 404 with a null body instead of throwing, when "not found" is a normal answer */
+    allowNotFound?: boolean;
 }
 
 export interface SalesforceResponse<T = unknown> extends FetchResponse {
@@ -28,20 +26,14 @@ interface SalesforceErrorResponse {
     message?: string;
 }
 
-/**
- * Make an authenticated Salesforce REST API request
- * Handles URL building, headers, and error parsing
- * Uses proxy if available, falls back to extension fetch
- */
 export async function salesforceRequest<T = unknown>(
     endpoint: string,
     options: SalesforceRequestOptions = {}
 ): Promise<SalesforceResponse<T>> {
-    const url = `${getInstanceUrl()}${endpoint}`;
-    const response = await smartFetch(url, {
+    const run = options.run ?? new ConnectionRun();
+    const response = await run.send(endpoint, {
         method: options.method || 'GET',
         headers: {
-            Authorization: getAuthorizationHeader(),
             'Content-Type': 'application/json',
             Accept: 'application/json',
             ...options.headers,
@@ -49,8 +41,8 @@ export async function salesforceRequest<T = unknown>(
         body: options.body,
     });
 
-    if (!response.success && response.status !== 404) {
-        // Check for CORS errors first
+    const isAllowedNotFound = response.status === 404 && options.allowNotFound;
+    if (!response.success && !isAllowedNotFound) {
         if (isCorsError(response)) {
             showCorsErrorModal();
             throw new Error(
@@ -58,12 +50,11 @@ export async function salesforceRequest<T = unknown>(
             );
         }
 
-        // Check for 401 Unauthorized (session expired)
         if (response.status === 401 && !response.authExpired) {
-            // Trigger auth expiration flow (proxy requests don't set authExpired flag)
-            const connectionId = getActiveConnectionId();
-            triggerAuthExpired(connectionId || undefined, 'Session expired');
+            // LADR: Trigger auth expiration flow (proxy requests don't set authExpired flag)
+            triggerAuthExpired(run.connectionId || undefined, 'Session expired');
         }
+        run.assertActive();
 
         // Use response.error if available (e.g., from auth expiration), otherwise parse response data
         if (response.error) {
@@ -86,6 +77,14 @@ export async function salesforceRequest<T = unknown>(
         throw new Error(errorMessage || 'Request failed');
     }
 
+    if (!options.keepLateAnswer) {
+        run.assertActive();
+    }
+
+    // LADR: The body is Salesforce's error list, not the data the caller asked for
+    if (isAllowedNotFound) {
+        return { ...response, json: null, text: null };
+    }
     if (options.responseType === 'text') {
         return { ...response, json: null, text: response.data ?? null };
     }

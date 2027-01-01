@@ -1,14 +1,14 @@
-// Theme management utility
 import { storage } from '../platform';
-// Applies theme on page load and listens for changes
 
 export type Theme = 'light' | 'dark' | 'system';
 export type EffectiveTheme = 'light' | 'dark';
 
 const THEME_KEY = 'theme';
 
-// In-memory cache of current theme
 let currentTheme: Theme = 'system';
+let currentEffectiveTheme: EffectiveTheme = 'light';
+
+const themeListeners = new Set<() => void>();
 
 /**
  * Theme of the VS Code window, read from the classes VS Code puts on a webview's body.
@@ -38,8 +38,9 @@ export function getSystemTheme(): EffectiveTheme {
  * light and dark keep sftools' own palettes.
  */
 export function applyTheme(theme: Theme): void {
-    currentTheme = theme;
     const effectiveTheme: EffectiveTheme = theme === 'system' ? getSystemTheme() : theme;
+    currentTheme = theme;
+    currentEffectiveTheme = effectiveTheme;
     const root = document.documentElement;
 
     if (effectiveTheme === 'dark') {
@@ -53,30 +54,41 @@ export function applyTheme(theme: Theme): void {
     } else {
         root.removeAttribute('data-vscode-theme');
     }
+
+    themeListeners.forEach(listener => listener());
 }
 
 /**
- * Get the current theme setting
+ * Listen for the theme being applied, whatever caused it: this page, another page,
+ * the system or VS Code. Read the new values with getTheme and getEffectiveTheme.
+ * Returns an unsubscribe function.
  */
+export function onThemeChange(listener: () => void): () => void {
+    themeListeners.add(listener);
+    return () => themeListeners.delete(listener);
+}
+
 export function getTheme(): Theme {
     return currentTheme;
 }
 
 /**
- * Set and persist the theme
+ * Get the light or dark theme last applied, with "system" resolved
  */
+export function getEffectiveTheme(): EffectiveTheme {
+    return currentEffectiveTheme;
+}
+
 export async function setTheme(theme: Theme): Promise<void> {
     await storage.set({ [THEME_KEY]: theme });
     applyTheme(theme);
 }
 
 export async function initTheme(): Promise<void> {
-    // Apply theme immediately from storage
     const result = await storage.get([THEME_KEY]);
     const theme = (result[THEME_KEY] as Theme) || 'system';
     applyTheme(theme);
 
-    // Listen for system theme changes when in system mode
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
     mediaQuery.addEventListener('change', async () => {
         const current = await storage.get([THEME_KEY]);

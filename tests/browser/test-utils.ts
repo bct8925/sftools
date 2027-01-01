@@ -145,34 +145,19 @@ export async function patchMockConnection(
 }
 
 /**
- * Add a second connection to the mock storage and notify the app. The active connection stays.
+ * Replace the saved connections and notify the page, as a change in another window does.
  * Call after navigating, since the Chrome mock re-seeds storage on each page load.
  */
-export async function addMockConnection(
-    fields: Pick<SalesforceConnection, 'id' | 'label' | 'instanceUrl'>
-): Promise<void> {
+export async function setMockConnections(connections: SalesforceConnection[]): Promise<void> {
     const { page } = getTestContext();
-    await page.evaluate(added => {
+    await page.evaluate(newConnections => {
         const mock = window.__chromeMock!;
-        const oldConnections = mock.getStorage().connections as Record<string, unknown>[];
-        const newConnections = [...oldConnections, { ...oldConnections[0], ...added }];
+        const oldConnections = mock.getStorage().connections;
         mock.setStorage({ connections: newConnections });
         mock.triggerStorageChange({
             connections: { oldValue: oldConnections, newValue: newConnections },
         });
-    }, fields);
-}
-
-/**
- * Switch the active connection with the header dropdown
- */
-export async function switchConnection(label: string): Promise<void> {
-    const { page } = getTestContext();
-    await page.locator('[data-testid="connection-selector-btn"]').click();
-    await page
-        .locator('[data-testid="connection-dropdown"]')
-        .getByRole('button', { name: label, exact: true })
-        .click();
+    }, connections);
 }
 
 /**

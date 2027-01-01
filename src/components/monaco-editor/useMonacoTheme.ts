@@ -2,7 +2,6 @@ import { useEffect, useCallback } from 'react';
 import { monaco } from '../../lib/monaco-custom';
 
 /**
- * Define custom Monaco themes that read from CSS variables.
  * Must be called after DOM is ready and when theme changes.
  */
 function defineCustomThemes(): void {
@@ -30,19 +29,12 @@ function defineCustomThemes(): void {
     });
 }
 
-/**
- * Get the appropriate Monaco theme name based on current document theme.
- */
 export function getMonacoTheme(): string {
     return document.documentElement.getAttribute('data-theme') === 'dark'
         ? 'sftools-dark'
         : 'sftools-light';
 }
 
-/**
- * Hook to synchronize Monaco editor theme with document theme.
- * Watches for data-theme attribute changes and updates Monaco accordingly.
- */
 export function useMonacoTheme(): string {
     const updateTheme = useCallback(() => {
         defineCustomThemes();
@@ -50,10 +42,8 @@ export function useMonacoTheme(): string {
     }, []);
 
     useEffect(() => {
-        // Define themes on mount
         defineCustomThemes();
 
-        // Watch for theme changes via MutationObserver
         const observer = new MutationObserver(mutations => {
             for (const mutation of mutations) {
                 if (mutation.attributeName === 'data-theme') {
@@ -70,7 +60,6 @@ export function useMonacoTheme(): string {
     return getMonacoTheme();
 }
 
-// Initialize themes immediately when module loads
 if (typeof document !== 'undefined') {
     defineCustomThemes();
 }

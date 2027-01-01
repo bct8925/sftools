@@ -17,6 +17,10 @@ export class QueryTabPage extends BasePage {
     readonly resultsContainer: Locator;
     readonly statusBadge: Locator;
     readonly searchInput: Locator;
+    readonly saveBtn: Locator;
+    readonly deleteBtn: Locator;
+    readonly readOnlyNotice: Locator;
+    readonly fieldInputs: Locator;
 
     constructor(page: Page) {
         super(page);
@@ -33,6 +37,10 @@ export class QueryTabPage extends BasePage {
         this.resultsContainer = page.locator('[data-testid="query-results"]');
         this.statusBadge = page.locator('[role="alert"]').first();
         this.searchInput = page.locator('[data-testid="query-search-input"]');
+        this.saveBtn = page.locator('[data-testid="query-save-btn"]');
+        this.deleteBtn = page.locator('[data-testid="query-delete-btn"]');
+        this.readOnlyNotice = page.locator('[data-testid="query-read-only-notice"]');
+        this.fieldInputs = page.locator('[data-testid="query-field-input"]');
     }
 
     /**
@@ -82,6 +90,7 @@ export class QueryTabPage extends BasePage {
                 );
                 return result !== null;
             },
+            undefined,
             { timeout: 30000 }
         );
     }
@@ -101,6 +110,7 @@ export class QueryTabPage extends BasePage {
                 );
                 return result !== null;
             },
+            undefined,
             { timeout: 30000 }
         );
     }
@@ -203,30 +213,28 @@ export class QueryTabPage extends BasePage {
      * Click the delete selected button from the results dropdown
      */
     async deleteSelected(): Promise<void> {
-        const deleteBtn = this.page.locator('[data-testid="query-delete-btn"]');
-        const isVisible = await deleteBtn.isVisible().catch(() => false);
+        const isVisible = await this.deleteBtn.isVisible().catch(() => false);
 
         if (!isVisible) {
             await this.resultsBtn.click();
-            await deleteBtn.waitFor({ state: 'visible', timeout: 5000 });
+            await this.deleteBtn.waitFor({ state: 'visible', timeout: 5000 });
         }
 
-        await this.slowClick(deleteBtn);
+        await this.slowClick(this.deleteBtn);
     }
 
     /**
      * Get the text of the delete button (shows selected count)
      */
     async getDeleteButtonText(): Promise<string> {
-        const deleteBtn = this.page.locator('[data-testid="query-delete-btn"]');
-        const isVisible = await deleteBtn.isVisible().catch(() => false);
+        const isVisible = await this.deleteBtn.isVisible().catch(() => false);
 
         if (!isVisible) {
             await this.resultsBtn.click();
-            await deleteBtn.waitFor({ state: 'visible', timeout: 5000 });
+            await this.deleteBtn.waitFor({ state: 'visible', timeout: 5000 });
         }
 
-        return (await deleteBtn.textContent()) || '';
+        return (await this.deleteBtn.textContent()) || '';
     }
 
     /**
@@ -405,20 +413,20 @@ export class QueryTabPage extends BasePage {
                 const btn = document.querySelector('[data-testid="query-save-btn"]');
                 return btn && !(btn as HTMLButtonElement).disabled;
             },
+            undefined,
             { timeout: 5000 }
         );
 
         // Open the dropdown menu if not already open
-        const saveBtn = this.page.locator('[data-testid="query-save-btn"]');
-        const isVisible = await saveBtn.isVisible().catch(() => false);
+        const isVisible = await this.saveBtn.isVisible().catch(() => false);
 
         if (!isVisible) {
             await this.resultsBtn.click();
             // Wait for the dropdown menu to actually open
-            await saveBtn.waitFor({ state: 'visible', timeout: 5000 });
+            await this.saveBtn.waitFor({ state: 'visible', timeout: 5000 });
         }
 
-        await this.slowClick(saveBtn);
+        await this.slowClick(this.saveBtn);
 
         // Wait for save to complete
         await this.page.waitForFunction(
@@ -430,6 +438,7 @@ export class QueryTabPage extends BasePage {
                 );
                 return result !== null;
             },
+            undefined,
             { timeout: 15000 }
         );
     }
@@ -444,6 +453,7 @@ export class QueryTabPage extends BasePage {
                 const btn = document.querySelector('[data-testid="query-clear-btn"]');
                 return btn && !(btn as HTMLButtonElement).disabled;
             },
+            undefined,
             { timeout: 5000 }
         );
 
@@ -509,6 +519,7 @@ export class QueryTabPage extends BasePage {
                 const errorToast = document.querySelector('[role="alert"][data-type="error"]');
                 return errorToast !== null;
             },
+            undefined,
             { timeout: 120000 } // 2 min timeout for bulk jobs
         );
     }
@@ -752,6 +763,7 @@ export class QueryTabPage extends BasePage {
                 );
                 return toast !== null;
             },
+            undefined,
             { timeout: 30000 }
         );
     }

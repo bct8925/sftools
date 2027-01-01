@@ -4,10 +4,10 @@ import { initTheme } from '../lib/theme';
 import { migrateFromSingleConnection, migrateCustomConnectedApp } from '../auth/auth';
 import { migrateDescribeCache } from '../api/salesforce';
 
-// Initialize theme before rendering to prevent flash
+// LADR: Initialize theme before rendering to prevent flash
 initTheme();
 
-// Run data migrations for users upgrading from older versions
+// LADR: Run data migrations for users upgrading from older versions
 // These are idempotent and safe to run on every load
 Promise.all([migrateFromSingleConnection(), migrateCustomConnectedApp(), migrateDescribeCache()])
     .catch(error => {

@@ -8,9 +8,9 @@
  */
 
 import { chromium, Browser, BrowserContext, Page } from 'playwright';
-import { spawn, ChildProcess } from 'child_process';
 import { mkdir } from 'fs/promises';
 
+import { startViteServer } from '../tests/browser/helpers/vite-server';
 import { injectChromeMocks } from '../tests/browser/services/headless-loader';
 import { SalesforceClient } from '../tests/browser/services/salesforce-client';
 import { MockRouter } from '../tests/shared/mocks/playwright-adapter.js';
@@ -211,11 +211,8 @@ import { DEFAULT_CONFIG } from '../tests/browser/types';
 
 // --- Constants ---
 
+// Preferred port only: Vite takes the next free one when it is in use
 const VITE_PORT = 5175;
-const BASE_URL = `http://localhost:${VITE_PORT}`;
-const APP_URL = `${BASE_URL}/pages/app/app.html`;
-const RECORD_URL = (connectionId: string) =>
-    `${BASE_URL}/pages/record/record.html?objectType=Account&recordId=001MOCKACCOUNT01&connectionId=${connectionId}`;
 
 // --- Types ---
 
@@ -227,13 +224,16 @@ interface PageDef {
 
 // --- Page definitions ---
 
-function buildPageDefs(): PageDef[] {
+function buildPageDefs(baseUrl: string): PageDef[] {
+    const appUrl = `${baseUrl}/pages/app/app.html`;
+    const recordUrl = `${baseUrl}/pages/record/record.html?objectType=Account&recordId=001MOCKACCOUNT01`;
+
     return [
         {
             name: 'home',
             scenarios: [],
             interact: async page => {
-                await page.goto(APP_URL);
+                await page.goto(appUrl);
                 await page.waitForLoadState('networkidle');
                 await page.waitForSelector('[data-testid="home-screen"]');
             },
@@ -242,7 +242,7 @@ function buildPageDefs(): PageDef[] {
             name: 'query',
             scenarios: [QueryEditableResultsScenario],
             interact: async page => {
-                await page.goto(APP_URL);
+                await page.goto(appUrl);
                 await page.waitForLoadState('networkidle');
                 const queryTab = new QueryTabPage(page);
                 queryTab.setConfig(DEFAULT_CONFIG);
@@ -256,7 +256,7 @@ function buildPageDefs(): PageDef[] {
             name: 'apex',
             scenarios: [ApexSuccessScenario, APEX_DEBUG_ADDON_SCENARIO],
             interact: async page => {
-                await page.goto(APP_URL);
+                await page.goto(appUrl);
                 await page.waitForLoadState('networkidle');
                 // Set debug=true after the chrome mock is live but before ApexTab mounts (lazy-loaded)
                 await page.evaluate(() => {
@@ -275,7 +275,7 @@ function buildPageDefs(): PageDef[] {
             name: 'logs',
             scenarios: [],
             interact: async page => {
-                await page.goto(APP_URL);
+                await page.goto(appUrl);
                 await page.waitForLoadState('networkidle');
                 const debugLogsTab = new DebugLogsTabPage(page);
                 debugLogsTab.setConfig(DEFAULT_CONFIG);
@@ -286,7 +286,7 @@ function buildPageDefs(): PageDef[] {
             name: 'rest-api',
             scenarios: [RestApiGetScenario],
             interact: async page => {
-                await page.goto(APP_URL);
+                await page.goto(appUrl);
                 await page.waitForLoadState('networkidle');
                 const restApiTab = new RestApiTabPage(page);
                 restApiTab.setConfig(DEFAULT_CONFIG);
@@ -299,7 +299,7 @@ function buildPageDefs(): PageDef[] {
             name: 'schema',
             scenarios: [GlobalDescribeScenario, AccountDescribeScenario],
             interact: async page => {
-                await page.goto(APP_URL);
+                await page.goto(appUrl);
                 await page.waitForLoadState('networkidle');
                 const schemaPage = new SchemaPage(page);
                 schemaPage.setConfig(DEFAULT_CONFIG);
@@ -312,7 +312,7 @@ function buildPageDefs(): PageDef[] {
             name: 'events',
             scenarios: [EventsChannelsScenario],
             interact: async page => {
-                await page.goto(APP_URL);
+                await page.goto(appUrl);
                 await page.waitForLoadState('networkidle');
                 const eventsTab = new EventsTabPage(page);
                 eventsTab.setConfig(DEFAULT_CONFIG);
@@ -324,7 +324,7 @@ function buildPageDefs(): PageDef[] {
             name: 'utils',
             scenarios: [],
             interact: async page => {
-                await page.goto(APP_URL);
+                await page.goto(appUrl);
                 await page.waitForLoadState('networkidle');
                 const utilsTab = new UtilsTabPage(page);
                 utilsTab.setConfig(DEFAULT_CONFIG);
@@ -335,7 +335,7 @@ function buildPageDefs(): PageDef[] {
             name: 'settings',
             scenarios: [],
             interact: async page => {
-                await page.goto(APP_URL);
+                await page.goto(appUrl);
                 await page.waitForLoadState('networkidle');
                 const settingsTab = new SettingsTabPage(page);
                 settingsTab.setConfig(DEFAULT_CONFIG);
@@ -346,7 +346,7 @@ function buildPageDefs(): PageDef[] {
             name: 'record',
             scenarios: [RECORD_SCREENSHOT_SCENARIO],
             interact: async (page, connectionId) => {
-                await page.goto(RECORD_URL(connectionId));
+                await page.goto(`${recordUrl}&connectionId=${connectionId}`);
                 await page.waitForLoadState('networkidle');
                 const recordPage = new RecordPage(page);
                 recordPage.setConfig(DEFAULT_CONFIG);
@@ -354,60 +354,6 @@ function buildPageDefs(): PageDef[] {
             },
         },
     ];
-}
-
-// --- Vite server lifecycle ---
-
-let viteProcess: ChildProcess | null = null;
-
-function startViteServer(): Promise<void> {
-    console.log(`Starting Vite dev server on port ${VITE_PORT}...`);
-
-    return new Promise((resolve, reject) => {
-        viteProcess = spawn('npx', ['vite', 'dev', '--port', String(VITE_PORT)], {
-            cwd: process.cwd(),
-            stdio: ['ignore', 'pipe', 'pipe'],
-            shell: true,
-        });
-
-        let serverReady = false;
-
-        const handleOutput = (data: Buffer) => {
-            const output = data.toString();
-            if (!serverReady && (output.includes('ready in') || output.includes('Local:'))) {
-                serverReady = true;
-                console.log('Vite server ready');
-                resolve();
-            }
-        };
-
-        viteProcess.stdout?.on('data', handleOutput);
-        viteProcess.stderr?.on('data', handleOutput);
-
-        viteProcess.on('error', err => {
-            reject(new Error(`Failed to start Vite server: ${err.message}`));
-        });
-
-        viteProcess.on('exit', code => {
-            if (!serverReady) {
-                reject(new Error(`Vite server exited unexpectedly with code ${code}`));
-            }
-        });
-
-        setTimeout(() => {
-            if (!serverReady) {
-                stopViteServer();
-                reject(new Error('Vite server startup timed out after 30 seconds'));
-            }
-        }, 30000);
-    });
-}
-
-function stopViteServer(): void {
-    if (viteProcess) {
-        viteProcess.kill('SIGTERM');
-        viteProcess = null;
-    }
 }
 
 // --- Browser lifecycle ---
@@ -462,10 +408,14 @@ async function capturePageScreenshots(
     }
 }
 
-async function captureAllScreenshots(context: BrowserContext, connectionId: string): Promise<void> {
+async function captureAllScreenshots(
+    context: BrowserContext,
+    baseUrl: string,
+    connectionId: string
+): Promise<void> {
     await ensureOutputDirs();
 
-    const pageDefs = buildPageDefs();
+    const pageDefs = buildPageDefs(baseUrl);
     for (const pageDef of pageDefs) {
         console.log(`\nCapturing ${pageDef.name}...`);
         await capturePageScreenshots(context, pageDef, connectionId);
@@ -478,7 +428,8 @@ async function captureAllScreenshots(context: BrowserContext, connectionId: stri
 
 async function main(): Promise<void> {
     console.log('Starting screenshot capture...');
-    await startViteServer();
+    const viteServer = await startViteServer(VITE_PORT);
+    console.log(`Vite dev server ready at ${viteServer.baseUrl}`);
 
     const salesforce = new SalesforceClient();
     salesforce.setCredentials('mock-access-token', 'https://test.salesforce.com');
@@ -487,15 +438,14 @@ async function main(): Promise<void> {
     const { browser, context } = await launchBrowser(salesforce);
 
     try {
-        await captureAllScreenshots(context, connectionId);
+        await captureAllScreenshots(context, viteServer.baseUrl, connectionId);
     } finally {
         await browser.close();
-        stopViteServer();
+        await viteServer.close();
     }
 }
 
 main().catch(err => {
     console.error('Screenshot capture failed:', err);
-    stopViteServer();
     process.exit(1);
 });

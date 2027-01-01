@@ -3,19 +3,15 @@ import { icons, type IconName } from '../../lib/icons';
 import styles from './ButtonIcon.module.css';
 
 interface ButtonIconProps {
-    /** SLDS icon name from icons library */
     icon?: IconName;
     /** HTML entity fallback (if icon not provided) */
     iconHtml?: string;
-    /** Tooltip text */
     title?: string;
-    /** Disables the button and menu */
     disabled?: boolean;
     /** Click handler for simple button mode (no children) */
     onClick?: () => void;
     /** Toggle handler for dropdown mode (with children) */
     onToggle?: (isOpen: boolean) => void;
-    /** Menu content - if provided, enables dropdown mode */
     children?: ReactNode;
     className?: string;
     'data-testid'?: string;
@@ -41,10 +37,8 @@ export function ButtonIcon({
     const containerRef = useRef<HTMLDivElement>(null);
     const hasMenu = children != null;
 
-    // Get icon content
     const iconContent = icon && icons[icon] ? icons[icon] : iconHtml;
 
-    // Close on outside click
     useEffect(() => {
         if (!hasMenu) return;
 
@@ -94,7 +88,6 @@ export function ButtonIcon({
     );
 }
 
-/** Menu option button style */
 export function ButtonIconOption({
     children,
     disabled,
@@ -119,7 +112,6 @@ export function ButtonIconOption({
     );
 }
 
-/** Checkbox option style for menus */
 export function ButtonIconCheckbox({
     children,
     checked,

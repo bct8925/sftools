@@ -1,6 +1,8 @@
 // Routes webview requests to the host services. No vscode imports (unit tested).
 
 import {
+    ALERT,
+    CONFIRM,
     EDITOR_COMPLETE,
     EDITOR_GRAMMAR,
     EDITOR_THEME,
@@ -14,6 +16,7 @@ import {
     SAVE_FILE,
     STORAGE_GET,
     STORAGE_REMOVE,
+    STORAGE_REPLACE,
     STORAGE_SET,
     type EditorCompleteRequest,
     type EditorGrammarInfo,
@@ -35,6 +38,10 @@ export interface HostUi {
     openFeature(featureId: string): void;
     openRecord(params: { objectType: string; recordId: string; connectionId: string }): void;
     saveFile(filename: string, content: string, mimeType: string): Promise<void>;
+    /** Show a message the user must dismiss */
+    alert(message: string): Promise<void>;
+    /** Ask a yes/no question; false when the user cancels */
+    confirm(message: string): Promise<boolean>;
     loginOrg(options: { instanceUrl?: string; alias?: string }): Promise<void>;
     /** Make an org the sf CLI default; resolves with where it was set */
     setDefaultOrg(username: string): Promise<{ scope: 'project' | 'global' }>;
@@ -78,6 +85,12 @@ export function createRequestHandler(deps: HandlerDeps): RequestHandler {
             case STORAGE_REMOVE:
                 await storage.remove(message.keys as string[]);
                 return undefined;
+            case STORAGE_REPLACE:
+                return storage.replace(
+                    message.keys as string[],
+                    message.expected as Record<string, unknown>,
+                    message.items as Record<string, unknown>
+                );
 
             case 'fetch':
                 return http.fetch({
@@ -86,16 +99,6 @@ export function createRequestHandler(deps: HandlerDeps): RequestHandler {
                         method?: string;
                         headers?: Record<string, string>;
                         body?: unknown;
-                    },
-                    connectionId: message.connectionId as string | null,
-                });
-            case 'proxyFetch':
-                return http.fetch({
-                    url: message.url as string,
-                    options: {
-                        method: message.method as string | undefined,
-                        headers: message.headers as Record<string, string> | undefined,
-                        body: message.body,
                     },
                     connectionId: message.connectionId as string | null,
                 });
@@ -136,6 +139,11 @@ export function createRequestHandler(deps: HandlerDeps): RequestHandler {
                     message.mimeType as string
                 );
                 return undefined;
+            case ALERT:
+                await ui.alert(message.message as string);
+                return undefined;
+            case CONFIRM:
+                return ui.confirm(message.message as string);
             case RELOAD:
                 ui.reload(panelId);
                 return undefined;

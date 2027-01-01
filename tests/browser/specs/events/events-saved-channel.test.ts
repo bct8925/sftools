@@ -4,10 +4,10 @@ import {
     createPageObjects,
     setupMocks,
     navigateToExtension,
-    addMockConnection,
-    switchConnection,
+    setMockConnections,
     MockRouter,
 } from '../../test-utils';
+import type { SalesforceConnection } from '../../../../src/types/salesforce';
 import { EventsChannelsScenario } from '../../../shared/mocks/mock-scenarios.js';
 
 const ORDER = '/event/Order_Event__e';
@@ -27,13 +27,13 @@ const SETTLE_MS = 500;
 /**
  * Test that the Events tab remembers the last channel of each connection
  *
- * Test IDs: E-F-017 to E-F-022
- * - E-F-017: Opening the tab selects the saved channel without subscribing
- * - E-F-018: Each connection keeps its own channel
- * - E-F-019: A saved channel the org no longer offers is not selected
- * - E-F-020: A connection with nothing saved has no channel selected
- * - E-F-021: A slow response for the previous connection changes nothing after a switch
- * - E-F-022: A connection update (e.g. token refresh) keeps the selected channel
+ * Test IDs: E-F-019 to E-F-024
+ * - E-F-019: Opening the tab selects the saved channel without subscribing
+ * - E-F-020: Each connection keeps its own channel
+ * - E-F-021: A saved channel the org no longer offers is not selected
+ * - E-F-022: A connection with nothing saved has no channel selected
+ * - E-F-023: A slow response for the previous connection changes nothing after a switch
+ * - E-F-024: A connection update (e.g. token refresh) keeps the selected channel
  */
 describe('Events Saved Channel', () => {
     beforeEach(async () => {
@@ -42,6 +42,15 @@ describe('Events Saved Channel', () => {
         await setupMocks(router);
         await navigateToExtension();
     });
+
+    /** The active connection stays */
+    async function addSecondConnection(): Promise<void> {
+        const { page } = getTestContext();
+        const [first] = await page.evaluate(
+            () => window.__chromeMock!.getStorage().connections as SalesforceConnection[]
+        );
+        await setMockConnections([first, { ...first, ...SECOND }]);
+    }
 
     /** Save a channel as an earlier session would have */
     async function seedChannel(connectionId: string, channel: string): Promise<void> {
@@ -59,7 +68,7 @@ describe('Events Saved Channel', () => {
         );
     }
 
-    it('E-F-017: selects the saved channel on open without subscribing', async () => {
+    it('E-F-019: selects the saved channel on open without subscribing', async () => {
         // Setup
         const { page, salesforce } = getTestContext();
         const { eventsTab } = createPageObjects(page);
@@ -75,16 +84,16 @@ describe('Events Saved Channel', () => {
         expect(await eventsTab.getEventCount()).toBe(0);
     });
 
-    it('E-F-018: keeps a separate channel for each connection', async () => {
+    it('E-F-020: keeps a separate channel for each connection', async () => {
         // Setup
         const { page, salesforce } = getTestContext();
         const { eventsTab } = createPageObjects(page);
-        await addMockConnection(SECOND);
+        await addSecondConnection();
         await eventsTab.navigateTo();
 
         // Test
         await eventsTab.selectChannel(ORDER);
-        await switchConnection(SECOND.label);
+        await eventsTab.switchConnection(SECOND.label);
         await expect.poll(() => eventsTab.getSelectedChannel()).toBe('');
         await eventsTab.selectChannel(PUSH_TOPIC);
 
@@ -92,13 +101,13 @@ describe('Events Saved Channel', () => {
         expect(await getSavedChannel(salesforce.getConnectionId())).toBe(ORDER);
         expect(await getSavedChannel(SECOND.id)).toBe(PUSH_TOPIC);
 
-        await switchConnection(FIRST_LABEL);
+        await eventsTab.switchConnection(FIRST_LABEL);
         await expect.poll(() => eventsTab.getSelectedChannel()).toBe(ORDER);
-        await switchConnection(SECOND.label);
+        await eventsTab.switchConnection(SECOND.label);
         await expect.poll(() => eventsTab.getSelectedChannel()).toBe(PUSH_TOPIC);
     });
 
-    it('E-F-019: does not select a saved channel that no longer exists', async () => {
+    it('E-F-021: does not select a saved channel that no longer exists', async () => {
         // Setup
         const { page, salesforce } = getTestContext();
         const { eventsTab } = createPageObjects(page);
@@ -114,7 +123,7 @@ describe('Events Saved Channel', () => {
         expect(await eventsTab.subscribeBtn.isDisabled()).toBe(true);
     });
 
-    it('E-F-020: selects nothing when nothing is saved', async () => {
+    it('E-F-022: selects nothing when nothing is saved', async () => {
         // Setup
         const { page } = getTestContext();
         const { eventsTab } = createPageObjects(page);
@@ -129,11 +138,11 @@ describe('Events Saved Channel', () => {
         expect(await eventsTab.getSelectedChannel()).toBe('');
     });
 
-    it('E-F-021: ignores a slow response for the previous connection', async () => {
+    it('E-F-023: ignores a slow response for the previous connection', async () => {
         // Setup: the first org answers only when released, with a channel only it has
         const { page, salesforce } = getTestContext();
         const { eventsTab } = createPageObjects(page);
-        await addMockConnection(SECOND);
+        await addSecondConnection();
         await seedChannel(salesforce.getConnectionId(), '/event/First_Only__e');
         await seedChannel(SECOND.id, NOTIFICATION);
 
@@ -158,7 +167,7 @@ describe('Events Saved Channel', () => {
         const firstOrgRequested = page.waitForRequest(/test\.salesforce\.com\/.*\/tooling\/query/);
         await eventsTab.navigateTo();
         await firstOrgRequested;
-        await switchConnection(SECOND.label);
+        await eventsTab.switchConnection(SECOND.label);
         await expect.poll(() => eventsTab.getSelectedChannel()).toBe(NOTIFICATION);
         const firstOrgAnswered = page.waitForResponse(/test\.salesforce\.com\/.*\/tooling\/query/);
         releaseFirstOrg();
@@ -172,7 +181,7 @@ describe('Events Saved Channel', () => {
         expect(options).not.toContain('/event/First_Only__e');
     });
 
-    it('E-F-022: keeps the selected channel when the connection is updated', async () => {
+    it('E-F-024: keeps the selected channel when the connection is updated', async () => {
         // Setup
         const { page, salesforce } = getTestContext();
         const { eventsTab } = createPageObjects(page);
@@ -182,7 +191,7 @@ describe('Events Saved Channel', () => {
         await seedChannel(salesforce.getConnectionId(), NOTIFICATION);
 
         // Test
-        await addMockConnection(SECOND);
+        await addSecondConnection();
         await page.waitForTimeout(SETTLE_MS);
 
         // Asserts

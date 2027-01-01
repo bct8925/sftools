@@ -20,7 +20,7 @@ lib/
 ├── schema-utils.ts       # Object metadata helpers
 ├── rest-api-utils.ts     # REST API request building
 ├── settings-utils.ts     # Settings storage
-├── events-utils.ts       # Event subscription helpers
+├── events-utils.ts       # Channel dropdown options
 ├── history-manager.ts    # Query/Apex history & favorites
 ├── theme.ts              # Dark/light mode management
 ├── background-utils.ts   # Service worker helpers
@@ -95,12 +95,13 @@ Dark/light mode with system preference support.
 import {
   initTheme,
   getTheme,
+  getEffectiveTheme,
   setTheme,
   onThemeChange,
-  type ThemeValue,
+  type Theme,
 } from '../lib/theme';
 
-type ThemeValue = 'light' | 'dark' | 'system';
+type Theme = 'light' | 'dark' | 'system';
 
 // Initialize theme (call in page entry points)
 await initTheme();
@@ -111,47 +112,36 @@ const theme = getTheme(); // 'light', 'dark', or 'system'
 // Set theme
 await setTheme('dark');
 
-// Listen for changes
-onThemeChange((theme: ThemeValue, isDark: boolean) => {
-  console.log(`Theme changed to ${theme}, isDark: ${isDark}`);
+// Listen for the theme being applied (this page, another page, system or VS Code)
+const unsubscribe = onThemeChange(() => {
+  console.log(`Theme is ${getTheme()}, shown as ${getEffectiveTheme()}`);
 });
 ```
 
 ### history-manager.ts - History & Favorites
 
-Manages query and apex history with favorites.
+Keeps the history and favorites of Query, Apex and REST API.
 
 ```typescript
-import { HistoryManager, type HistoryEntry } from '../lib/history-manager';
+import { HistoryManager, getMostRecentContent, QUERY_HISTORY } from '../lib/history-manager';
 
-interface HistoryEntry {
-  id: string;
-  content: string;
-  label?: string;
-  timestamp: number;
-  isFavorite: boolean;
-}
+// APEX_HISTORY and REST_API_HISTORY are the other two sources
+const { storageKeys, contentProperty } = QUERY_HISTORY;
+const manager = new HistoryManager(storageKeys, { contentProperty });
 
-// Create manager for a specific type
-const history = new HistoryManager('query'); // or 'apex'
+await manager.saveToHistory('SELECT Id FROM Account', { objectName: 'Account' });
+await manager.addToFavorites('SELECT Id FROM Account', 'All Accounts');
+await manager.removeFromHistory(id);
+await manager.removeFromFavorites(id);
 
-// Add entry
-await history.addEntry({
-  content: 'SELECT Id FROM Account',
-  label: 'All Accounts' // Optional
-});
+// manager.history and manager.favorites hold the lists as of the last load or change
+await manager.load();
 
-// Get recent entries
-const entries = await history.getHistory(10); // limit
-
-// Favorites
-await history.addFavorite({ content: '...', label: 'My Query' });
-await history.removeFavorite(entryId);
-const favorites = await history.getFavorites();
-
-// Search
-const results = await history.search('account');
+// The item used last, from history or favorites; undefined when both are empty
+const lastQuery = await getMostRecentContent(QUERY_HISTORY);
 ```
+
+Several windows can be open, so every write goes through `storage.change` (`src/platform`), which changes the lists as they are stored now. Never `storage.set` them from memory: that undoes another window's save.
 
 ## Adding New Utilities
 
@@ -365,9 +355,9 @@ account.Name; // TypeScript knows this exists
 | `schema-utils.ts` | Schema helpers | `formatFieldType`, `isFormulaField` |
 | `rest-api-utils.ts` | REST helpers | `buildRequestUrl`, `parseResponse` |
 | `settings-utils.ts` | Settings | `getSettings`, `updateSettings` |
-| `events-utils.ts` | Events | `parseChannel`, `formatEvent` |
+| `events-utils.ts` | Events | `buildChannelOptions` |
 | `history-manager.ts` | History | `HistoryManager` class |
-| `theme.ts` | Theming | `initTheme`, `setTheme`, `getTheme` |
+| `theme.ts` | Theming | `initTheme`, `setTheme`, `getTheme`, `getEffectiveTheme`, `onThemeChange` |
 | `background-utils.ts` | Background | `sendToBackground` |
 | `ui-helpers.ts` | DOM utils | `formatDate`, `formatFileSize` |
 | `icons.ts` | Icons | `getIconSvg`, `IconName` type, tile icons (`tileQuery`, `tileApex`, etc.), header icons (`apps`, `chevrondown`, `salesforce1`) |

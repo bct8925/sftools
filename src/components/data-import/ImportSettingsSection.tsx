@@ -1,7 +1,6 @@
 import { useCallback } from 'react';
 import styles from './DataImportTab.module.css';
 
-// Import settings — batch size configuration
 interface ImportSettingsSectionProps {
     batchSize: number;
     disabled: boolean;

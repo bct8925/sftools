@@ -1,10 +1,5 @@
-// Column Utilities - Functions for working with query column metadata
-
 import type { ColumnMetadata } from '../types/salesforce';
 
-/**
- * Represents a flattened query column
- */
 export interface QueryColumn {
     title: string;
     path: string;
@@ -14,12 +9,8 @@ export interface QueryColumn {
 }
 
 /**
- * Flatten hierarchical column metadata into a flat list of columns.
  * Handles relationship columns (e.g., Account.Name) and subqueries.
- *
- * @param columnMetadata - The column metadata from query response
  * @param prefix - Prefix for relationship paths (internal use)
- * @returns Flattened array of QueryColumn objects
  */
 export function flattenColumnMetadata(
     columnMetadata: ColumnMetadata[],
@@ -46,7 +37,6 @@ export function flattenColumnMetadata(
             // Regular parent relationship - flatten it
             columns.push(...flattenColumnMetadata(col.joinColumns, path));
         } else {
-            // Regular scalar column
             const title = prefix ? path : col.displayName;
             columns.push({
                 title,

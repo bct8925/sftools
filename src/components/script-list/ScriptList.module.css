@@ -1,9 +1,3 @@
-/* Script List Shared Styles */
-
-/* ============================================================
-   Script List (History/Favorites items)
-   ============================================================ */
-
 .scriptList {
 }
 
@@ -87,10 +81,6 @@
     color: var(--text-main);
 }
 
-/* ============================================================
-   History/Favorites Modal (shared by ScriptHistory)
-   ============================================================ */
-
 .historyModal {
     width: clamp(320px, 90vw, 720px);
     height: clamp(340px, 70vh, 560px);
@@ -135,10 +125,6 @@
     overflow-y: auto;
     min-height: 0;
 }
-
-/* ============================================================
-   Favorite Modal
-   ============================================================ */
 
 .favoriteDialog {
     padding: 20px;

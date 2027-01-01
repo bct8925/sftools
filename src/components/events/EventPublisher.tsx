@@ -5,20 +5,16 @@ import { ButtonIcon } from '../button-icon/ButtonIcon';
 import { CollapseChevron } from '../collapse-chevron/CollapseChevron';
 import { useToast } from '../../contexts/ToastContext';
 import { publishPlatformEvent } from '../../api/salesforce';
+import { ConnectionSwitchedError } from '../../api/connection-run';
+import { getPlatform } from '../../platform';
 import styles from './EventsTab.module.css';
 
 interface EventPublisherProps {
-    /** Available platform events */
     platformEvents: Array<{ QualifiedApiName: string; Label?: string; DeveloperName: string }>;
-    /** Called when an event is published successfully */
     onPublishSuccess?: (message: string) => void;
-    /** Called when an error occurs */
     onError?: (message: string) => void;
 }
 
-/**
- * Event publisher card for publishing Platform Events.
- */
 export function EventPublisher({ platformEvents, onPublishSuccess, onError }: EventPublisherProps) {
     const editorRef = useRef<CodeEditorRef>(null);
     const [selectedChannel, setSelectedChannel] = useState('');
@@ -62,8 +58,12 @@ export function EventPublisher({ platformEvents, onPublishSuccess, onError }: Ev
             }
         } catch (err) {
             console.error('Publish error:', err);
-            toast.update(id, 'Error', 'error');
-            onError?.('Publish error');
+            // A stopped publish says which org to check
+            const stopMessage = err instanceof ConnectionSwitchedError ? err.message : null;
+            toast.update(id, stopMessage ?? 'Error', 'error');
+            onError?.(stopMessage ?? 'Publish error');
+            // LADR: The toast closes itself, too soon to read which org to check
+            if (stopMessage) getPlatform().alert(stopMessage);
         } finally {
             setIsPublishing(false);
         }

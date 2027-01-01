@@ -7,8 +7,8 @@ import {
     useMemo,
     type ReactNode,
 } from 'react';
-import { setProxyConnected } from '../api/fetch';
 import { getPlatform } from '../platform';
+import type { ProxyStatusMessage } from '../types/proxy';
 
 interface ProxyContextType {
     isConnected: boolean;
@@ -34,7 +34,6 @@ interface ProxyConnectResponse {
     error?: string;
 }
 
-// Reducer state and actions for proxy connection
 interface ProxyState {
     status: 'disconnected' | 'connecting' | 'connected';
     httpPort: number | null;
@@ -60,6 +59,8 @@ function proxyReducer(state: ProxyState, action: ProxyAction): ProxyState {
                 error: null,
             };
         case 'DISCONNECTED':
+            // LADR: A repeated report must not clear the error of a failed connect
+            if (state.status === 'disconnected') return state;
             return { status: 'disconnected', httpPort: null, version: null, error: null };
         case 'ERROR':
             return { ...state, status: 'disconnected', error: action.payload };
@@ -82,7 +83,7 @@ function hasHostRuntime(): boolean {
 }
 
 /**
- * In VS Code, streaming runs in the extension host itself, so the "proxy"
+ * LADR: In VS Code, streaming runs in the extension host itself, so the "proxy"
  * features (Platform Events) are always available.
  */
 function getInitialState(): ProxyState {
@@ -96,9 +97,7 @@ export function ProxyProvider({ children }: ProxyProviderProps) {
     const [state, dispatch] = useReducer(proxyReducer, undefined, getInitialState);
 
     const checkStatus = useCallback(async () => {
-        if (!hasHostRuntime()) {
-            return;
-        }
+        if (!hasHostRuntime()) return;
 
         try {
             const response = await getPlatform().sendMessage<{
@@ -130,10 +129,21 @@ export function ProxyProvider({ children }: ProxyProviderProps) {
         checkStatus();
     }, [checkStatus]);
 
-    // Keep the fetch routing flag in sync with proxy connection state
-    useEffect(() => {
-        setProxyConnected(state.status === 'connected');
-    }, [state.status]);
+    // The service worker reports every change, whichever window or event caused it
+    useEffect(
+        () =>
+            getPlatform().onMessage(message => {
+                if (message.type !== 'proxyStatus') return;
+
+                const { connected, httpPort, version } = message as unknown as ProxyStatusMessage;
+                dispatch(
+                    connected
+                        ? { type: 'CONNECTED', payload: { httpPort, version } }
+                        : { type: 'DISCONNECTED' }
+                );
+            }),
+        []
+    );
 
     const connect = useCallback(async () => {
         if (!hasHostRuntime()) {
@@ -182,7 +192,6 @@ export function ProxyProvider({ children }: ProxyProviderProps) {
         }
     }, []);
 
-    // Memoize context value to prevent unnecessary re-renders
     const value = useMemo<ProxyContextType>(
         () => ({
             isConnected: state.status === 'connected',

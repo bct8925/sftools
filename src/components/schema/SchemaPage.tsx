@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import type { SObjectDescribe, FieldDescribe } from '../../types/salesforce';
 import { getGlobalDescribe, getObjectDescribe } from '../../api/salesforce';
+import { ConnectionRun, isStoppedRead } from '../../api/connection-run';
 import { ObjectList } from './ObjectList';
 import { FieldList } from './FieldList';
 import { FormulaEditor } from './FormulaEditor';
@@ -11,46 +12,40 @@ export interface SchemaPageProps {
     instanceUrl: string;
 }
 
-/**
- * Schema Browser page - browse objects and fields in a Salesforce org.
- * Renders inline as a tab within the main app.
- */
 export function SchemaPage({ connectionId, instanceUrl }: SchemaPageProps) {
-    // Objects state
     const [allObjects, setAllObjects] = useState<SObjectDescribe[]>([]);
     const [isLoadingObjects, setIsLoadingObjects] = useState(true);
 
-    // Selected object state
     const [selectedObject, setSelectedObject] = useState<SObjectDescribe | null>(null);
     const [allFields, setAllFields] = useState<FieldDescribe[]>([]);
     const [isLoadingFields, setIsLoadingFields] = useState(false);
 
-    // Formula editor state
     const [editingField, setEditingField] = useState<FieldDescribe | null>(null);
     const [isFormulaEditorOpen, setIsFormulaEditorOpen] = useState(false);
 
-    // Error state
     const [error, setError] = useState<string | null>(null);
 
     const loadObjects = useCallback(async (bypassCache = false) => {
         setIsLoadingObjects(true);
         setError(null);
 
+        const run = new ConnectionRun();
         try {
-            const describe = await getGlobalDescribe(bypassCache);
+            const describe = await getGlobalDescribe(bypassCache, run);
             const queryableObjects = describe.sobjects
                 .filter(obj => obj.queryable)
                 .sort((a, b) => a.name.localeCompare(b.name));
             setAllObjects(queryableObjects);
         } catch (err) {
+            if (isStoppedRead(err)) return;
             const message = err instanceof Error ? err.message : 'Unknown error';
             setError(message);
         } finally {
-            setIsLoadingObjects(false);
+            // After a switch, the new org's load owns the loading state
+            if (!run.isStopped) setIsLoadingObjects(false);
         }
     }, []);
 
-    // Load objects on mount, reload on connection change
     useEffect(() => {
         setSelectedObject(null);
         setAllFields([]);
@@ -65,16 +60,17 @@ export function SchemaPage({ connectionId, instanceUrl }: SchemaPageProps) {
     const loadFields = useCallback(async (objectName: string, bypassCache = false) => {
         setIsLoadingFields(true);
 
+        const run = new ConnectionRun();
         try {
-            const describe = await getObjectDescribe(objectName, bypassCache);
+            const describe = await getObjectDescribe(objectName, bypassCache, run);
             const sortedFields = [...(describe.fields || [])].sort((a, b) =>
                 a.name.localeCompare(b.name)
             );
             setAllFields(sortedFields);
-        } catch {
-            setAllFields([]);
+        } catch (err) {
+            if (!isStoppedRead(err)) setAllFields([]);
         } finally {
-            setIsLoadingFields(false);
+            if (!run.isStopped) setIsLoadingFields(false);
         }
     }, []);
 

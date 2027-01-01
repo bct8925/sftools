@@ -19,10 +19,6 @@ interface FieldListProps {
     onEditFormula: (field: FieldDescribe) => void;
 }
 
-/**
- * Field list panel showing all fields for a selected object.
- * Supports filtering, reference navigation, and formula editing.
- */
 export function FieldList({
     objectLabel,
     objectName,
@@ -39,15 +35,12 @@ export function FieldList({
     const [expandedFieldName, setExpandedFieldName] = useState<string | null>(null);
     const containerRef = useRef<HTMLDivElement>(null);
 
-    // Filter fields based on search term
     const filteredFields = useMemo(() => filterFields(fields, searchTerm), [fields, searchTerm]);
 
-    // Handle search input
     const handleSearchChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
         setSearchTerm(e.target.value);
     }, []);
 
-    // Handle reference link click
     const handleReferenceClick = useCallback(
         (e: React.MouseEvent, refObjectName: string) => {
             e.preventDefault();
@@ -56,17 +49,14 @@ export function FieldList({
         [onNavigateToObject]
     );
 
-    // Toggle field menu
     const handleMenuToggle = useCallback((fieldName: string) => {
         setOpenMenuFieldName(prev => (prev === fieldName ? null : fieldName));
     }, []);
 
-    // Toggle field detail expansion
     const handleFieldClick = useCallback((fieldName: string) => {
         setExpandedFieldName(prev => (prev === fieldName ? null : fieldName));
     }, []);
 
-    // Handle edit action
     const handleEditClick = useCallback(
         (field: FieldDescribe) => {
             setOpenMenuFieldName(null);
@@ -75,7 +65,6 @@ export function FieldList({
         [onEditFormula]
     );
 
-    // Close menu on outside click — only attach listener when a menu is open
     useEffect(() => {
         if (!openMenuFieldName) return;
 
@@ -93,7 +82,6 @@ export function FieldList({
         return () => document.removeEventListener('click', handleClickOutside);
     }, [openMenuFieldName]);
 
-    // Clear search when object changes
     useEffect(() => {
         setSearchTerm('');
     }, [objectName]);

@@ -11,7 +11,7 @@ interface ExportData {
 }
 
 /**
- * Export extension storage data as a JSON file (download in Chrome, save dialog in VS Code).
+ * LADR: Export extension storage data as a JSON file (download in Chrome, save dialog in VS Code).
  * Excludes describe cache (large, rebuilt automatically).
  */
 export async function exportData(): Promise<void> {
@@ -38,7 +38,6 @@ export async function exportData(): Promise<void> {
 }
 
 /**
- * Import extension storage data from a JSON file.
  * Merges imported data into current storage (overwrites matching keys).
  * Returns the number of keys imported.
  */

@@ -2,8 +2,15 @@ import { useCallback, useRef } from 'react';
 import { useConnection } from '../../contexts/ConnectionContext';
 import { flattenColumnMetadata, type QueryColumn } from '../../lib/column-utils';
 import { executeQueryWithColumns, fetchQueryMore, getObjectDescribe } from '../../api/salesforce';
+import { ConnectionRun, isStoppedRead } from '../../api/connection-run';
 import type { FieldDescribe, SObject } from '../../types/salesforce';
+import { getPlatform } from '../../platform';
 import { useToast } from '../../contexts/ToastContext';
+import {
+    getRequestConnection,
+    isActiveResultConnection,
+    type ResultConnection,
+} from './result-connection';
 
 interface UseQueryExecutionOptions {
     editorRef: React.RefObject<{ getValue(): string } | null>;
@@ -21,6 +28,7 @@ interface UseQueryExecutionOptions {
             objectName: string | null;
             isEditable: boolean;
             fieldDescribe: Record<string, FieldDescribe> | null;
+            connection: ResultConnection | null;
         }
     ) => void;
     appendResults: (
@@ -44,16 +52,17 @@ interface UseQueryExecutionOptions {
     ) => Promise<void>;
 }
 
-/**
- * Hook that provides query execution functionality.
- * Extracted from QueryTab to reduce complexity.
- */
 export function useQueryExecution(options: UseQueryExecutionOptions) {
-    const { isAuthenticated } = useConnection();
+    const { isAuthenticated, activeConnection } = useConnection();
+    // LADR: A ref, so a callback the editor kept from an earlier render still reads the current
+    // label
+    const labelRef = useRef('');
+    labelRef.current = activeConnection?.label ?? '';
     const toast = useToast();
     const activeToastRef = useRef<string | null>(null);
+    // The newest run of each tab, which owns that tab's loading state
+    const latestRunsRef = useRef(new Map<string, ConnectionRun>());
 
-    // Check if query results are editable
     const isEditable = useCallback((columns: QueryColumn[], objectName: string | null): boolean => {
         const hasIdColumn = columns.some(col => col.path === 'Id');
         if (!hasIdColumn) return false;
@@ -66,7 +75,6 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
         return true;
     }, []);
 
-    // Extract columns from record when no metadata
     const extractColumnsFromRecord = useCallback((record: SObject): QueryColumn[] => {
         return Object.keys(record)
             .filter(key => key !== 'attributes')
@@ -78,8 +86,6 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
             }));
     }, []);
 
-    // Execute query and fetch data
-    // Returns success status, object name, and total size if successful
     const fetchQueryData = useCallback(
         async (
             tabId: string,
@@ -89,16 +95,20 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
             if (activeToastRef.current) {
                 toast.dismiss(activeToastRef.current);
             }
-            activeToastRef.current = toast.show('Loading...', 'loading');
+            const toastId = toast.show('Loading...', 'loading');
+            activeToastRef.current = toastId;
+            const run = new ConnectionRun();
+            latestRunsRef.current.set(tabId, run);
+            const connection = getRequestConnection(labelRef.current);
 
             try {
                 const result = await executeQueryWithColumns(
                     query,
                     options.useToolingApi,
-                    options.includeDeleted
+                    options.includeDeleted,
+                    run
                 );
 
-                // Process columns
                 let columns: QueryColumn[];
                 if (result.columnMetadata.length > 0) {
                     columns = flattenColumnMetadata(result.columnMetadata);
@@ -110,11 +120,10 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
 
                 const canEdit = isEditable(columns, result.entityName);
 
-                // Fetch field metadata if editable
                 let fieldDescribe: Record<string, FieldDescribe> | null = null;
                 if (canEdit && result.entityName) {
                     try {
-                        const describe = await getObjectDescribe(result.entityName);
+                        const describe = await getObjectDescribe(result.entityName, false, run);
                         fieldDescribe = {};
                         for (const field of describe.fields) {
                             fieldDescribe[field.name] = field;
@@ -123,6 +132,9 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
                         // Failed to get metadata, disable editing
                     }
                 }
+
+                // LADR: The catch above also swallows a stopped run
+                run.assertActive();
 
                 options.setResults(tabId, {
                     records: result.records,
@@ -133,12 +145,13 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
                     objectName: result.entityName,
                     isEditable: canEdit && fieldDescribe !== null,
                     fieldDescribe,
+                    // LADR: A switch part way through leaves it unknown where the rows came from
+                    connection: isActiveResultConnection(connection) ? connection : null,
                 });
 
                 toast.update(activeToastRef.current!, `${result.totalSize} record(s)`, 'success');
                 activeToastRef.current = null;
 
-                // Clear filter
                 options.setFilterText('');
                 return {
                     success: true,
@@ -146,6 +159,11 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
                     totalSize: result.totalSize,
                 };
             } catch (error) {
+                if (isStoppedRead(error)) {
+                    toast.dismiss(toastId);
+                    if (latestRunsRef.current.get(tabId) === run) options.setLoading(tabId, false);
+                    return { success: false };
+                }
                 options.setError(tabId, (error as Error).message);
                 toast.update(activeToastRef.current!, 'Error', 'error');
                 activeToastRef.current = null;
@@ -165,23 +183,21 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
         ]
     );
 
-    // Execute query
     const executeQuery = useCallback(async () => {
         const query = options.editorRef.current?.getValue().trim() ?? '';
 
         if (!query) {
-            alert('Please enter a SOQL query.');
+            getPlatform().alert('Please enter a SOQL query.');
             return;
         }
 
         if (!isAuthenticated) {
-            alert('Not authenticated. Please authorize via the connection selector.');
+            getPlatform().alert('Not authenticated. Please authorize via the connection selector.');
             return;
         }
 
         const normalized = options.normalizeQuery(query);
 
-        // Check if query already exists as a tab
         const existingTab = options.findTabByQuery(normalized);
         if (existingTab) {
             options.setActiveTab(existingTab.id);
@@ -195,7 +211,6 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
             return;
         }
 
-        // Create new tab
         const tabId = options.addTab(query);
         const result = await fetchQueryData(tabId, query);
         if (result.success) {
@@ -215,7 +230,6 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
         fetchQueryData,
     ]);
 
-    // Load more results for paginated query
     const loadMore = useCallback(
         async (tabId: string, nextRecordsUrl: string) => {
             options.setLoadingMore(tabId, true);
@@ -231,8 +245,12 @@ export function useQueryExecution(options: UseQueryExecutionOptions) {
                 });
 
                 toast.dismiss(id);
-            } catch {
+            } catch (error) {
                 options.setLoadingMore(tabId, false);
+                if (isStoppedRead(error)) {
+                    toast.dismiss(id);
+                    return;
+                }
                 toast.update(id, 'Error loading more', 'error');
             }
         },

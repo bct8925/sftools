@@ -1,25 +1,14 @@
 {
     "permissions": {
-        "allow": [
-            "Edit",
-            "Write",
-            "Bash(openspec:*)",
-            "Bash(sf org list:*)",
-            "Bash(sf data query:*)"
+        "allow": ["Edit", "Write", "Bash(sf org list:*)", "Bash(sf data query:*)"],
+        "ask": [
+            "Bash(git push --force*)",
+            "Bash(git push -f*)",
+            "Bash(git push * --force*)",
+            "Bash(git push * -f*)"
         ]
     },
     "hooks": {
-        "PreToolUse": [
-            {
-                "matcher": "Bash",
-                "hooks": [
-                    {
-                        "type": "command",
-                        "command": ".claude/hooks/block-dangerous.sh"
-                    }
-                ]
-            }
-        ],
         "PostToolUse": [
             {
                 "matcher": "Write|Edit",

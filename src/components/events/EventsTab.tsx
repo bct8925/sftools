@@ -11,6 +11,8 @@ import { getAllStreamingChannels } from '../../api/salesforce';
 import { ButtonIcon } from '../button-icon/ButtonIcon';
 import { Modal } from '../modal/Modal';
 import { EventsSettingsModal } from './EventsSettingsModal';
+import { buildChannelOptions } from '../../lib/events-utils';
+import { getSavedEventChannel, saveEventChannel } from '../../lib/event-channel-storage';
 import { DPOP_STREAMING_UNSUPPORTED, supportsStreaming } from '../../lib/streaming-support';
 import styles from './EventsTab.module.css';
 
@@ -85,6 +87,14 @@ const NO_CHANNELS: StreamingChannels = {
     systemTopics: [],
 };
 
+const hasChannel = (channels: StreamingChannels, channel: string): boolean =>
+    buildChannelOptions(
+        channels.platformEvents,
+        channels.standardEvents,
+        channels.pushTopics,
+        channels.systemTopics
+    ).some(group => group.options.some(option => option.value === channel));
+
 const MAX_EVENTS = 100;
 const MAX_SYSTEM_EVENTS = 50;
 
@@ -95,6 +105,7 @@ export function EventsTab() {
     const { isAuthenticated, activeConnection } = useConnection();
     const { isConnected: isProxyConnected } = useProxy();
     const isStreamingSupported = supportsStreaming(activeConnection);
+    const connectionId = activeConnection?.id;
     const toast = useToast();
 
     const streamEditorRef = useRef<CodeEditorRef>(null);
@@ -232,15 +243,44 @@ export function EventsTab() {
         streamEditorRef.current?.setValue('// Click Open on any event to view details\n');
     }, []);
 
+    const handleChannelChange = useCallback(
+        (channel: string) => {
+            setSelectedChannel(channel);
+            if (!connectionId) {
+                return;
+            }
+
+            saveEventChannel(connectionId, channel).catch(err =>
+                console.error('Error saving event channel:', err)
+            );
+        },
+        [connectionId]
+    );
+
     // LADR: A new Active Connection means a new org: start over with its Channels
     useEffect(() => {
         let isStale = false;
 
+        const restoreChannel = async (id: string, channelData: StreamingChannels) => {
+            const savedChannel = await getSavedEventChannel(id);
+            if (isStale || !hasChannel(channelData, savedChannel)) {
+                return;
+            }
+
+            // Keep a Channel the user picked in the meantime
+            setSelectedChannel(prev => prev || savedChannel);
+        };
+
         const loadChannels = async () => {
             try {
                 const channelData = await getAllStreamingChannels();
-                if (!isStale) {
-                    setChannels(channelData);
+                if (isStale) {
+                    return;
+                }
+
+                setChannels(channelData);
+                if (connectionId) {
+                    await restoreChannel(connectionId, channelData);
                 }
             } catch (err) {
                 console.error('Error loading streaming channels:', err);
@@ -252,6 +292,7 @@ export function EventsTab() {
         setOpenedEventIds(new Set());
         streamEditorRef.current?.setValue('// Subscribe to a channel to see events here\n');
         setChannels(NO_CHANNELS);
+        setSelectedChannel('');
         if (isAuthenticated) {
             loadChannels();
         }
@@ -259,7 +300,7 @@ export function EventsTab() {
         return () => {
             isStale = true;
         };
-    }, [activeConnection?.id, isAuthenticated]);
+    }, [connectionId, isAuthenticated]);
 
     return (
         <div className={styles.eventsTab} data-testid="events-tab">
@@ -327,7 +368,7 @@ export function EventsTab() {
                             pushTopics={channels.pushTopics}
                             systemTopics={channels.systemTopics}
                             value={selectedChannel}
-                            onChange={setSelectedChannel}
+                            onChange={handleChannelChange}
                             disabled={isSubscribed}
                             data-testid="event-channel-select"
                         />

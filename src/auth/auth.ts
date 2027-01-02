@@ -3,6 +3,7 @@
 import type { SalesforceConnection, SessionType, TokenType } from '../types/salesforce';
 import { debugInfo } from '../lib/debug';
 import { isExpired } from '../lib/date-utils';
+import { getEventChannelKey } from '../lib/event-channel-storage';
 import { getPlatform, storage } from '../platform';
 import { changeConnection, changeConnections } from './connection-store';
 
@@ -231,7 +232,7 @@ export async function updateConnection(
 export async function removeConnection(connectionId: string): Promise<void> {
     await changeConnections(saved => (saved ?? []).filter(c => c.id !== connectionId));
 
-    await storage.remove(`describeCache_${connectionId}`);
+    await storage.remove([`describeCache_${connectionId}`, getEventChannelKey(connectionId)]);
 }
 
 export async function findConnectionByInstance(

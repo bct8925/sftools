@@ -32,7 +32,6 @@ lib/
 ├── column-utils.ts       # Column utilities
 ├── csv-utils.ts          # CSV export utilities
 ├── date-utils.ts         # Date formatting
-├── event-channel-storage.ts # Last event channel per connection
 ├── value-utils.ts        # Value formatting
 ├── monaco-custom.js      # Monaco editor customization
 └── utils.ts              # Central re-export point (deprecated - import directly)
@@ -366,7 +365,6 @@ account.Name; // TypeScript knows this exists
 | `column-utils.ts` | Column utilities | Column manipulation |
 | `csv-utils.ts` | CSV export | CSV formatting |
 | `date-utils.ts` | Date formatting | Date helpers |
-| `event-channel-storage.ts` | Saved event channel | `getSavedEventChannel`, `saveEventChannel`, `getEventChannelKey` |
 | `value-utils.ts` | Value formatting | Value display helpers |
 | `monaco-custom.js` | Monaco editor | Editor customization |
 | `debug.ts` | Debug utilities | Debug helpers |

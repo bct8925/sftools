@@ -11,8 +11,6 @@ import { getAllStreamingChannels } from '../../api/salesforce';
 import { ButtonIcon } from '../button-icon/ButtonIcon';
 import { Modal } from '../modal/Modal';
 import { EventsSettingsModal } from './EventsSettingsModal';
-import { buildChannelOptions } from '../../lib/events-utils';
-import { getSavedEventChannel, saveEventChannel } from '../../lib/event-channel-storage';
 import { DPOP_STREAMING_UNSUPPORTED, supportsStreaming } from '../../lib/streaming-support';
 import styles from './EventsTab.module.css';
 
@@ -87,21 +85,6 @@ const NO_CHANNELS: StreamingChannels = {
     systemTopics: [],
 };
 
-const hasChannel = (channels: StreamingChannels, channel: string): boolean =>
-    buildChannelOptions(
-        channels.platformEvents,
-        channels.standardEvents,
-        channels.pushTopics,
-        channels.systemTopics
-    ).some(group => group.options.some(option => option.value === channel));
-
-// LADR: Without the saved Channel the tab still works, so a failed read must not hide the others
-const loadSavedChannel = (connectionId: string): Promise<string> =>
-    getSavedEventChannel(connectionId).catch(err => {
-        console.error('Error loading saved event channel:', err);
-        return '';
-    });
-
 const MAX_EVENTS = 100;
 const MAX_SYSTEM_EVENTS = 50;
 
@@ -112,7 +95,6 @@ export function EventsTab() {
     const { isAuthenticated, activeConnection } = useConnection();
     const { isConnected: isProxyConnected } = useProxy();
     const isStreamingSupported = supportsStreaming(activeConnection);
-    const connectionId = activeConnection?.id;
     const toast = useToast();
 
     const streamEditorRef = useRef<CodeEditorRef>(null);
@@ -250,38 +232,15 @@ export function EventsTab() {
         streamEditorRef.current?.setValue('// Click Open on any event to view details\n');
     }, []);
 
-    const handleChannelChange = useCallback(
-        (channel: string) => {
-            setSelectedChannel(channel);
-            if (!connectionId) {
-                return;
-            }
-
-            saveEventChannel(connectionId, channel).catch(err =>
-                console.error('Error saving event channel:', err)
-            );
-        },
-        [connectionId]
-    );
-
     // LADR: A new Active Connection means a new org: start over with its Channels
     useEffect(() => {
         let isStale = false;
 
         const loadChannels = async () => {
             try {
-                // LADR: Shown together, so the user can't pick a Channel that a late restore undoes
-                const [channelData, savedChannel] = await Promise.all([
-                    getAllStreamingChannels(),
-                    connectionId ? loadSavedChannel(connectionId) : '',
-                ]);
-                if (isStale) {
-                    return;
-                }
-
-                setChannels(channelData);
-                if (hasChannel(channelData, savedChannel)) {
-                    setSelectedChannel(savedChannel);
+                const channelData = await getAllStreamingChannels();
+                if (!isStale) {
+                    setChannels(channelData);
                 }
             } catch (err) {
                 console.error('Error loading streaming channels:', err);
@@ -293,7 +252,6 @@ export function EventsTab() {
         setOpenedEventIds(new Set());
         streamEditorRef.current?.setValue('// Subscribe to a channel to see events here\n');
         setChannels(NO_CHANNELS);
-        setSelectedChannel('');
         if (isAuthenticated) {
             loadChannels();
         }
@@ -301,7 +259,7 @@ export function EventsTab() {
         return () => {
             isStale = true;
         };
-    }, [connectionId, isAuthenticated]);
+    }, [activeConnection?.id, isAuthenticated]);
 
     return (
         <div className={styles.eventsTab} data-testid="events-tab">
@@ -369,7 +327,7 @@ export function EventsTab() {
                             pushTopics={channels.pushTopics}
                             systemTopics={channels.systemTopics}
                             value={selectedChannel}
-                            onChange={handleChannelChange}
+                            onChange={setSelectedChannel}
                             disabled={isSubscribed}
                             data-testid="event-channel-select"
                         />

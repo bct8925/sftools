@@ -151,7 +151,7 @@ await updateConnection(connectionId, {
 
 // Remove connection
 await removeConnection(connectionId);
-// Removes from storage and cleans up its describe cache and saved event channel
+// Removes from storage and cleans up describe cache
 ```
 
 #### OAuth State Management

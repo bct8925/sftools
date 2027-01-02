@@ -95,6 +95,13 @@ const hasChannel = (channels: StreamingChannels, channel: string): boolean =>
         channels.systemTopics
     ).some(group => group.options.some(option => option.value === channel));
 
+// LADR: Without the saved Channel the tab still works, so a failed read must not hide the others
+const loadSavedChannel = (connectionId: string): Promise<string> =>
+    getSavedEventChannel(connectionId).catch(err => {
+        console.error('Error loading saved event channel:', err);
+        return '';
+    });
+
 const MAX_EVENTS = 100;
 const MAX_SYSTEM_EVENTS = 50;
 
@@ -261,26 +268,20 @@ export function EventsTab() {
     useEffect(() => {
         let isStale = false;
 
-        const restoreChannel = async (id: string, channelData: StreamingChannels) => {
-            const savedChannel = await getSavedEventChannel(id);
-            if (isStale || !hasChannel(channelData, savedChannel)) {
-                return;
-            }
-
-            // Keep a Channel the user picked in the meantime
-            setSelectedChannel(prev => prev || savedChannel);
-        };
-
         const loadChannels = async () => {
             try {
-                const channelData = await getAllStreamingChannels();
+                // LADR: Shown together, so the user can't pick a Channel that a late restore undoes
+                const [channelData, savedChannel] = await Promise.all([
+                    getAllStreamingChannels(),
+                    connectionId ? loadSavedChannel(connectionId) : '',
+                ]);
                 if (isStale) {
                     return;
                 }
 
                 setChannels(channelData);
-                if (connectionId) {
-                    await restoreChannel(connectionId, channelData);
+                if (hasChannel(channelData, savedChannel)) {
+                    setSelectedChannel(savedChannel);
                 }
             } catch (err) {
                 console.error('Error loading streaming channels:', err);

@@ -1,5 +1,5 @@
-// The last Channel picked in Events, one storage key per Connection.
-// removeConnection() in auth.ts deletes the key along with the connection.
+// LADR: The last Channel picked in Events, one storage key per Connection, so that saving one can't
+// overwrite another. removeConnection() in auth.ts deletes the key along with the connection.
 
 import { storage } from '../platform';
 
